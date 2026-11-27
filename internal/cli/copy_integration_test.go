@@ -28,6 +28,7 @@ import (
 
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/testutil"
+	"github.com/macsnoeren/backup-usb/internal/week"
 )
 
 // Weeks around the clock of newWorld (ISO week 47 of 2026).
@@ -96,7 +97,8 @@ func TestCopyAfterBackup(t *testing.T) {
 		}
 	}
 	var st app.CopyState
-	if err := json.Unmarshal([]byte(tree["keys.json"]), &st); err != nil || st.Kind != "copy" || st.Folders["2026/45"].Disk != "BACKUP1" || len(st.Folders["2026/45"].Keys) != 2 {
+	if err := json.Unmarshal([]byte(tree["keys.json"]), &st); err != nil || st.Kind != "copy" || st.Folders["2026/45"].Disk != "BACKUP1" || len(st.Folders["2026/45"].Keys) != 2 ||
+		len(st.Patterns) != 1 || st.Patterns[0].Pattern != `{year}\{week}` {
 		t.Fatalf("keys.json %+v %v", st, err)
 	}
 	if !strings.Contains(tree["2026/47/report.txt"], copyDir) {
@@ -130,6 +132,16 @@ func TestCopyAfterBackup(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(copyDir, "2026", "45", "Data.zip.age.sha256")); strings.HasPrefix(string(got), "0000") {
 		t.Fatal("the .sha256 was not copied again")
+	}
+
+	// Rotation on a copy that only runs made: 6 folders, keep 2.
+	w.set("copyKeep", 2)
+	rep = w.runAt(week51.Add(14*24*time.Hour), 0)
+	if strings.Join(rep.Copy.Removed, " ") != "2026/43 2026/45 2026/47 2026/49" {
+		t.Fatalf("rotation: %+v", rep.Copy)
+	}
+	if exists(filepath.Join(copyDir, "2026", "43")) || !exists(filepath.Join(copyDir, "2026", "51", "Data.zip.age")) {
+		t.Fatal("wrong folders left in the copy")
 	}
 }
 
@@ -234,5 +246,87 @@ func TestCopyStream(t *testing.T) {
 	rep, _ := result["report"].(map[string]any)
 	if c, _ := rep["copy"].(map[string]any); c == nil || c["status"] != "ok" {
 		t.Fatalf("result: %v", result)
+	}
+}
+
+// The copy keeps copyKeep folders: the oldest go, but only folders that
+// the copy itself made (in its keys.json) and that match a pattern.
+func TestCopyRotation(t *testing.T) {
+	w, copyDir := copyWorld(t)
+	w.set("copyPath", copyDir)
+	w.set("copyKeep", 50)
+	// 52 older folders in the copy, as earlier runs made them, and one
+	// that is not in keys.json.
+	st := app.CopyState{Version: 1, Kind: "copy", Patterns: []app.PatternRecord{{Pattern: `{year}\{week}`, Schedule: week.ISOWeek}}, Folders: map[string]app.CopyFolder{}}
+	pat, _ := week.ParsePattern(`{year}\{week}`, week.ISOWeek)
+	per := week.For(week47, week.ISOWeek)
+	var rels []string
+	for i := 0; i < 53; i++ {
+		per = week.For(per.Start.Add(-time.Hour), week.ISOWeek)
+		rel := pat.Folder(per)
+		testutil.WriteFile(t, copyDir, rel+"/Data.zip.age", "old")
+		if i < 52 {
+			st.Folders[rel] = app.CopyFolder{Disk: "BACKUP2", Time: per.Start.Add(time.Hour)}
+		}
+		rels = append(rels, rel)
+	}
+	data, _ := json.Marshal(st)
+	testutil.WriteFile(t, copyDir, "keys.json", string(data))
+	testutil.WriteFile(t, copyDir, "notes/2026/47.txt", "mine")
+	// A failed copy rotates nothing.
+	env := w.env()
+	env.CopySpace = func(string) (uint64, uint64, error) { return 1 << 20, 1 << 40, nil }
+	w.clock.Set(week47)
+	if code, out, _ := run(t, env, "run", "--json"); code != 1 || !strings.Contains(out, "err.copySpace") {
+		t.Fatalf("exit %d %s", code, out)
+	}
+	for _, r := range rels {
+		if !exists(filepath.Join(copyDir, filepath.FromSlash(r))) {
+			t.Fatalf("%s removed after a failed copy", r)
+		}
+	}
+	// The dry run says what goes.
+	out, _ := w.mustRun(0, "run", "--dry-run", "--force")
+	if !strings.Contains(out, "Would remove from the copy: "+rels[51]+", "+rels[50]+", "+rels[49]+".") {
+		t.Fatalf("dry run:\n%s", out)
+	}
+	// 52 + the new one = 53: the three oldest recorded folders go; the one
+	// that is not in keys.json stays.
+	rep := w.runAt(week47, 0, "--force")
+	if len(rep.Copy.Removed) != 3 {
+		t.Fatalf("removed %v", rep.Copy.Removed)
+	}
+	for i, r := range rels {
+		gone := !exists(filepath.Join(copyDir, filepath.FromSlash(r)))
+		if gone != (i >= 49 && i < 52) {
+			t.Fatalf("%s (%d): gone=%v", r, i, gone)
+		}
+	}
+	if !exists(filepath.Join(copyDir, "notes", "2026", "47.txt")) {
+		t.Fatal("a file of someone else was removed")
+	}
+	var after app.CopyState
+	data, _ = os.ReadFile(filepath.Join(copyDir, "keys.json"))
+	if err := json.Unmarshal(data, &after); err != nil || len(after.Folders) != 50 {
+		t.Fatalf("keys.json has %d folders: %v", len(after.Folders), err)
+	}
+	// copyKeepMinDays protects young folders; 0 keeps everything.
+	w.set("copyKeep", 0)
+	rep = w.runAt(week49, 0)
+	if len(rep.Copy.Removed) != 0 {
+		t.Fatalf("copyKeep 0 removed %v", rep.Copy.Removed)
+	}
+	w.set("copyKeep", 2)
+	w.set("copyKeepMinDays", 400)
+	rep = w.runAt(week51, 0)
+	if len(rep.Copy.Removed) != 0 {
+		t.Fatalf("copyKeepMinDays removed %v", rep.Copy.Removed)
+	}
+	w.set("copyKeepMinDays", 0)
+	rep = w.runAt(week51.Add(14*24*time.Hour), 0)
+	data, _ = os.ReadFile(filepath.Join(copyDir, "keys.json"))
+	after = app.CopyState{}
+	if err := json.Unmarshal(data, &after); err != nil || len(after.Folders) != 2 || len(rep.Copy.Removed) != 51 {
+		t.Fatalf("copyKeep 2: %d left, %d removed, %v", len(after.Folders), len(rep.Copy.Removed), err)
 	}
 }

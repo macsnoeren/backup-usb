@@ -122,6 +122,135 @@ func (s *CopyState) Write(root *os.Root) error {
 // RotationPatterns returns the patterns of the folders in the copy.
 func (s *CopyState) RotationPatterns() []*week.Pattern { return parsePatterns(s.Patterns) }
 
+// copyFolders lists the period folders in the copy, oldest first: only
+// folders that match a pattern exactly and are in keys.json, so the copy
+// only ever touches what it made itself. keys.json of the copy may have
+// been changed by anyone who can write the (synced) folder, so the pattern
+// of the signed settings always counts too: a folder that holds another
+// period folder is then seen as shared and never deleted.
+func copyFolders(root *os.Root, st *CopyState, cfg *config.Config) ([]rotate.Folder, error) {
+	pats := st.RotationPatterns()
+	if p, err := week.ParsePattern(cfg.FolderPattern, cfg.Schedule); err == nil {
+		pats = append([]*week.Pattern{p}, pats...)
+	}
+	if len(pats) == 0 {
+		return nil, nil
+	}
+	all, err := rotate.Find(root, pats, func(rel string) (time.Time, bool) {
+		r, ok := st.Folders[rel]
+		return r.Time, ok
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := all[:0:0]
+	for _, f := range all {
+		if _, ok := st.Folders[f.Rel]; ok {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+// related reports whether two slash paths are the same folder or one lies
+// in the other, ignoring case (Windows ignores it as well).
+func related(a, b string) bool {
+	a, b = strings.ToLower(a), strings.ToLower(b)
+	return a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
+}
+
+// rotateCopy deletes the oldest folders in the copy until copyKeep are
+// left (copyKeep 0 keeps everything), never one younger than
+// copyKeepMinDays, never the current folder or one in or around it, and
+// never one around another folder of keys.json. Only folders in keys.json
+// of the copy that match a pattern exactly are candidates, and of those
+// only the files the copy writes are removed: a folder with anything else
+// in it stays. The caller only calls it after the current folder was copied
+// in this run, or was already the same.
+func rotateCopy(ctx context.Context, deps *Deps, cfg *config.Config, t *copyTarget, current string, now time.Time) (removed []string, err error) {
+	folders, err := copyFolders(t.root, t.state, cfg)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if len(removed) > 0 {
+			err = errors.Join(err, t.save(ctx, deps))
+		}
+	}()
+	pol := rotate.Policy{KeepPerDisk: cfg.CopyKeep, KeepMinDays: cfg.CopyKeepMinDays}
+	for _, f := range rotate.Plan(folders, pol, now, current) {
+		if related(f.Rel, current) || holdsOther(f.Rel, t.state) {
+			continue
+		}
+		gone, err := deleteCopyFolder(ctx, deps, t.root, f.Rel)
+		if err != nil {
+			return removed, err
+		}
+		if !gone {
+			deps.Log.Warn("old folder in the copy holds other files and stays", "folder", f.Rel)
+			continue
+		}
+		delete(t.state.Folders, f.Rel)
+		removed = append(removed, f.Rel)
+		deps.Log.Info("removed old folder from the copy", "folder", f.Rel)
+	}
+	return removed, nil
+}
+
+// holdsOther reports whether rel lies around another folder of keys.json.
+func holdsOther(rel string, st *CopyState) bool {
+	for o := range st.Folders {
+		if !strings.EqualFold(o, rel) && related(o, rel) {
+			return true
+		}
+	}
+	return false
+}
+
+// deleteCopyFolder removes the files the copy writes (and their .part
+// files) from a period folder, then the folder when it is empty, then
+// parents that became empty. It reports whether the folder is gone.
+func deleteCopyFolder(ctx context.Context, deps *Deps, root *os.Root, rel string) (bool, error) {
+	st, err := root.Lstat(rel)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !st.IsDir() {
+		return false, fmt.Errorf("refusing to delete %s: not a folder", rel)
+	}
+	d, err := root.Open(rel)
+	if err != nil {
+		return false, err
+	}
+	entries, err := d.ReadDir(-1)
+	_ = d.Close()
+	if err != nil {
+		return false, err
+	}
+	for _, e := range entries {
+		name := strings.TrimSuffix(e.Name(), fsx.PartSuffix)
+		if !e.Type().IsRegular() || (!copyable(name) && name != ReportFile) {
+			continue
+		}
+		f := path.Join(rel, e.Name())
+		if err := retry(ctx, deps, func() error { return root.Remove(f) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+	}
+	if err := retry(ctx, deps, func() error { return root.Remove(rel) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, nil // not empty: something else is in it
+	}
+	for parent := path.Dir(rel); parent != "." && parent != "/"; parent = path.Dir(parent) {
+		if root.Remove(parent) != nil {
+			break // not empty
+		}
+	}
+	return true, nil
+}
+
 // File names that are copied with a folder: encrypted archives (any name
 // that archiveName allows), their hash files and encrypted indexes.
 // Nothing else, never a .zip or index that is not encrypted. report.txt is
@@ -229,6 +358,9 @@ type copyItem struct {
 	rec    FolderRecord
 	files  []copyFile
 	bytes  uint64
+	// pattern is the folder pattern that this folder matches, recorded in
+	// keys.json of the copy so the copy can find it again.
+	pattern PatternRecord
 }
 
 // copyTarget is the opened copy folder.
@@ -384,10 +516,12 @@ func onBackupDisk(ctx context.Context, deps *Deps, p string, c *Candidate) bool 
 // older than the one in the copy (for example after re-wrapping with a new
 // key). Folders without an
 // encrypted archive are never copied.
-func planCopy(deps *Deps, diskRoot *os.Root, state *DiskState, cfg *config.Config, t *copyTarget, diskName, current string, now time.Time) ([]copyItem, error) {
+// currentSame is set when the current folder is in the copy already, from
+// this disk, with the same files.
+func planCopy(deps *Deps, diskRoot *os.Root, state *DiskState, cfg *config.Config, t *copyTarget, diskName, current string, now time.Time) (items []copyItem, currentSame bool, err error) {
 	folders, err := diskFolders(diskRoot, state, cfg)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	folders = rotate.Certain(rotate.NotFuture(folders, now))
 	sort.SliceStable(folders, func(i, j int) bool {
@@ -396,12 +530,12 @@ func planCopy(deps *Deps, diskRoot *os.Root, state *DiskState, cfg *config.Confi
 		}
 		return folders[i].When.After(folders[j].When)
 	})
+	records := addPattern(append([]PatternRecord(nil), state.Patterns...), cfg.FolderPattern, cfg.Schedule)
 	count := len(t.state.Folders)
-	var items []copyItem
 	for _, f := range folders {
 		files, err := copyableFiles(diskRoot, f.Rel)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if !hasArchive(files) {
 			continue
@@ -412,6 +546,7 @@ func planCopy(deps *Deps, diskRoot *os.Root, state *DiskState, cfg *config.Confi
 		}
 		if old, in := t.state.Folders[f.Rel]; in {
 			if sameFiles(diskRoot, t.root, f.Rel, files) {
+				currentSame = currentSame || (f.Rel == current && strings.EqualFold(old.Disk, diskName))
 				continue
 			}
 			// Only a folder that came from this disk is replaced, and only
@@ -428,12 +563,34 @@ func planCopy(deps *Deps, diskRoot *os.Root, state *DiskState, cfg *config.Confi
 			count++
 		}
 		it := copyItem{folder: f, rec: rec, files: files}
+		var found bool
+		if it.pattern, found = matchingPattern(records, f); !found {
+			continue
+		}
 		for _, cf := range files {
 			it.bytes += uint64(max(cf.size, 0))
 		}
 		items = append(items, it)
 	}
-	return items, nil
+	return items, currentSame, nil
+}
+
+// matchingPattern returns the recorded pattern of the folder's schedule
+// that matches the folder exactly.
+func matchingPattern(records []PatternRecord, f rotate.Folder) (PatternRecord, bool) {
+	for _, r := range records {
+		if r.Schedule != f.Period.Schedule {
+			continue
+		}
+		p, err := week.ParsePattern(r.Pattern, r.Schedule)
+		if err != nil {
+			continue
+		}
+		if per, ok := p.Match(f.Rel); ok && per.Label() == f.Period.Label() {
+			return r, true
+		}
+	}
+	return PatternRecord{}, false
 }
 
 // sameFiles reports whether the copy of a folder has exactly the files of
@@ -515,7 +672,7 @@ func copyAfterBackup(ctx context.Context, deps *Deps, cfg *config.Config, c *Can
 			return fail(StatusFailed, Errorf(KindWarning, err, "err.copyMissing", t.path))
 		}
 	}
-	items, err := planCopy(deps, diskRoot, state, cfg, t, c.Reg.Name, current, now)
+	items, currentSame, err := planCopy(deps, diskRoot, state, cfg, t, c.Reg.Name, current, now)
 	if err != nil {
 		return fail(StatusFailed, Errorf(KindWarning, err, "err.copyRead", c.Reg.Name))
 	}
@@ -578,6 +735,15 @@ func copyAfterBackup(ctx context.Context, deps *Deps, cfg *config.Config, c *Can
 	if len(rep.Later) > 0 {
 		rep.Status = StatusWarning
 	}
+	// Rotation only after the folder of this run was copied in this run, or
+	// was in the copy already with the same files.
+	if t.root != nil && (currentSame || containsFold(rep.Copied, current)) {
+		removed, err := rotateCopy(ctx, deps, cfg, t, current, now)
+		rep.Removed = append(rep.Removed, removed...)
+		if err != nil {
+			return fail(StatusFailed, Errorf(KindWarning, err, "err.copyRotate", t.path))
+		}
+	}
 	return rep
 }
 
@@ -626,6 +792,7 @@ func copyFolder(ctx context.Context, deps *Deps, diskRoot *os.Root, t *copyTarge
 		}
 	}
 	t.state.Folders[rel] = CopyFolder{Disk: diskName, Time: it.rec.Time, Keys: it.rec.Keys, Copied: now}
+	t.state.Patterns = addPattern(t.state.Patterns, it.pattern.Pattern, it.pattern.Schedule)
 	if err := t.save(ctx, deps); err != nil {
 		return Errorf(KindWarning, err, "err.copyWrite", DiskStateFile)
 	}
@@ -833,7 +1000,7 @@ func dryRunCopy(ctx context.Context, deps *Deps, cfg *config.Config, c *Candidat
 		return plan
 	}
 	defer t.close()
-	items, err := planCopy(deps, diskRoot, state, cfg, t, c.Reg.Name, current, now)
+	items, _, err := planCopy(deps, diskRoot, state, cfg, t, c.Reg.Name, current, now)
 	if err != nil {
 		plan.Problem = errorText(p, Errorf(KindWarning, err, "err.copyRead", c.Reg.Name))
 		return plan
@@ -845,6 +1012,32 @@ func dryRunCopy(ctx context.Context, deps *Deps, cfg *config.Config, c *Candidat
 	}
 	for _, it := range items {
 		plan.WouldCopy = append(plan.WouldCopy, it.folder.Rel)
+	}
+	if t.root == nil {
+		return plan
+	}
+	// What rotation would remove once these folders are in the copy.
+	folders, err := copyFolders(t.root, t.state, cfg)
+	if err != nil {
+		return plan
+	}
+	in := map[string]bool{}
+	for _, f := range folders {
+		in[f.Rel] = true
+	}
+	for _, it := range items {
+		if !in[it.folder.Rel] {
+			folders = append(folders, rotate.Folder{Rel: it.folder.Rel, Period: it.folder.Period, When: it.rec.Time})
+		}
+	}
+	if !in[current] && (len(items) == 0 || items[0].folder.Rel != current) {
+		per := week.For(now, cfg.Schedule)
+		folders = append(folders, rotate.Folder{Rel: current, Period: per, When: now})
+	}
+	sort.Slice(folders, func(i, j int) bool { return folders[i].When.Before(folders[j].When) })
+	pol := rotate.Policy{KeepPerDisk: cfg.CopyKeep, KeepMinDays: cfg.CopyKeepMinDays}
+	for _, f := range rotate.Plan(folders, pol, now, current) {
+		plan.WouldRemove = append(plan.WouldRemove, f.Rel)
 	}
 	return plan
 }

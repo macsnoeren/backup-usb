@@ -195,3 +195,14 @@ The window and the icon were only compiled, not run on Windows; see `handmatige-
 | 6 | Place checks: a disk mounted inside the copy folder; the network check on a folder that does not exist yet; `\\?\C:\` taken for a network path on Windows. | low | Checked both ways round; the network check looks at the nearest folder that exists; a long local path is local. Mapped network drives (Windows) and NFS, SMB and similar (Linux) count as network. Junctions are not resolved (the operator chooses the path; no rights are gained). |
 | 7 | An `archiveName` with a prefix was never copied, without a warning. | low | Every name that `archiveName` allows. Test. |
 | 8 | Unencrypted data in the copy, paths outside it, untrusted files on the disk, verification before the rename, errors on write/Sync/Close/rename, file modes, logs and JSON. | checked | Only `.zip.age`, its `.sha256` and `.index.age`; everything through `os.Root`; only regular files, exact sizes; read back and compared with the SHA-256 and the `.sha256` on the disk; 0600/0700. Fuzz test for `keys.json` of the copy. |
+
+## T15.4: keeping folders in the copy (reviewed by an agent that did not write the code)
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| 1 | The copy recorded no folder patterns, so rotation never found a folder and the copy grew without end (the test wrote `keys.json` by hand). | high (function) | Each copied folder records the pattern that matches it exactly. Test on a copy that only runs made. |
+| 2 | `keys.json` of the copy is in a synced folder and can be changed: a pattern of a month around today's day folder made rotation delete the folder of this run; the same trick could delete a folder of the user that looks like a period folder. | medium | The pattern of the signed settings always counts too (a folder around another one is shared and stays); never the current folder or one in or around it, also ignoring case; never a folder around another one of `keys.json`; only the files the copy writes are removed, and a folder with anything else in it stays. Test. |
+| 3 | "Only after a good copy" looked at `keys.json`, not at this run. | low | Only when this run copied the current folder, or found it the same. Test. |
+| 4 | The save of `keys.json` after a failed removal ignored its error. | low | Joined with the error. |
+| 5 | A parent folder swapped for a link between finding and deleting. | low (accepted) | Stays inside the copy folder (`os.Root`); whoever can do that can delete those files anyway. |
+| 6 | Deleting outside the copy folder, folders not in `keys.json`, folders dated in the future, `copyKeep` 0, `copyKeepMinDays`, retries, the dry run. | checked | All through `os.Root` with real folders only; future folders ignored; the dry run writes nothing. |

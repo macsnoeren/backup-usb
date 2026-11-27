@@ -19,6 +19,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -33,6 +34,7 @@ import (
 	"github.com/macsnoeren/backup-usb/internal/rotate"
 	"github.com/macsnoeren/backup-usb/internal/testutil"
 	"github.com/macsnoeren/backup-usb/internal/volume"
+	"github.com/macsnoeren/backup-usb/internal/week"
 )
 
 func TestCopyable(t *testing.T) {
@@ -308,7 +310,7 @@ func TestPlanCopyOnlyReplacesOwnFolders(t *testing.T) {
 		{"BACKUP1", made.Add(-time.Hour), 1},
 	} {
 		tgt.state.Folders["2026/47"] = CopyFolder{Disk: tc.from, Time: tc.at}
-		items, err := planCopy(e.deps, e.disk, state, cfg, &tgt, "BACKUP1", "2026/48", made.Add(48*time.Hour))
+		items, _, err := planCopy(e.deps, e.disk, state, cfg, &tgt, "BACKUP1", "2026/48", made.Add(48*time.Hour))
 		if err != nil || len(items) != tc.want {
 			t.Errorf("from %s at %v: %d items, %v", tc.from, tc.at, len(items), err)
 		}
@@ -400,4 +402,86 @@ func FuzzReadCopyState(f *testing.F) {
 		}
 		_ = st.RotationPatterns()
 	})
+}
+
+// A keys.json in the copy that someone changed cannot make rotation delete
+// the folder of this run (through a folder around it) or files the copy did
+// not write.
+func TestRotateCopyCraftedState(t *testing.T) {
+	e := newCopyEnv(t)
+	cfg := config.Defaults()
+	cfg.Schedule = week.Day
+	cfg.FolderPattern = `{year}-{month}\{day}`
+	cfg.CopyKeep = 1
+	for _, f := range []string{"2026-11/27/Data.zip.age", "2026_11_26/Data.zip.age", "2024-05/Data.zip.age", "2024-05/photo.jpg"} {
+		testutil.WriteFile(t, e.copy.Name(), f, "x")
+	}
+	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.Local)
+	st := newCopyState()
+	st.Patterns = []PatternRecord{{Pattern: `{year}-{month}`, Schedule: week.Month}, {Pattern: `{year}_{month}_{day}`, Schedule: week.Day}}
+	st.Folders["2026-11"] = CopyFolder{Disk: "BACKUP1", Time: now.Add(-48 * time.Hour)}
+	st.Folders["2026_11_26"] = CopyFolder{Disk: "BACKUP1", Time: now.Add(-24 * time.Hour)}
+	st.Folders["2024-05"] = CopyFolder{Disk: "BACKUP1", Time: time.Date(2024, 5, 3, 0, 0, 0, 0, time.Local)}
+	st.Folders["2026-11/27"] = CopyFolder{Disk: "BACKUP1", Time: now}
+	tgt := &copyTarget{root: e.copy, state: st}
+	removed, err := rotateCopy(context.Background(), e.deps, cfg, tgt, "2026-11/27", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists(e.copy, "2026-11/27/Data.zip.age") {
+		t.Fatalf("the folder of this run was deleted (removed %v)", removed)
+	}
+	if !exists(e.copy, "2024-05/photo.jpg") || exists(e.copy, "2024-05/Data.zip.age") {
+		t.Fatal("only the files the copy writes may go")
+	}
+	for _, r := range removed {
+		if r == "2024-05" || r == "2026-11" {
+			t.Fatalf("%s counted as removed", r)
+		}
+	}
+}
+
+// Rotation runs only when this run copied the folder of this run, not
+// because keys.json says the folder is there.
+func TestCopyNoRotationWithoutCopy(t *testing.T) {
+	disks := testutil.FakeDisks(t, "BACKUP1")
+	mount := disks.Disk("BACKUP1").Mount
+	content := strings.Repeat("x", 5000)
+	sum, _, _ := hashString(content)
+	testutil.WriteFile(t, mount, "Backup/2026/47/Data.zip.age", content)
+	testutil.WriteFile(t, mount, "Backup/2026/47/Data.zip.age.sha256", archive.ManifestLine(sum, "Data.zip.age"))
+	diskRoot, err := os.OpenRoot(filepath.Join(mount, "Backup"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer diskRoot.Close()
+	cfg := config.Defaults()
+	cfg.Sources = []config.Source{{Tag: "Data", Path: t.TempDir()}}
+	cfg.CopyPath = t.TempDir()
+	cfg.CopyKeep = 1
+	made := time.Date(2026, 11, 18, 10, 0, 0, 0, time.Local)
+	// The copy claims a newer 2026/47 of this disk, and has old folders.
+	st := newCopyState()
+	st.Patterns = []PatternRecord{{Pattern: cfg.FolderPattern, Schedule: cfg.Schedule}}
+	st.Folders["2026/47"] = CopyFolder{Disk: "BACKUP1", Time: made.Add(time.Hour)}
+	for _, rel := range []string{"2026/40", "2026/41"} {
+		testutil.WriteFile(t, cfg.CopyPath, rel+"/Data.zip.age", "old")
+		st.Folders[rel] = CopyFolder{Disk: "BACKUP1", Time: made.Add(-30 * 24 * time.Hour)}
+	}
+	data, _ := json.Marshal(st)
+	testutil.WriteFile(t, cfg.CopyPath, "keys.json", string(data))
+	deps := &Deps{ConfigDir: t.TempDir(), Finder: disks.Finder(), Sleep: func(context.Context, time.Duration) error { return nil },
+		CopySpace: func(string) (uint64, uint64, error) { return 1 << 40, 1 << 40, nil }}
+	c := &Candidate{Vol: volume.Volume{Mount: mount}}
+	c.Reg.Name = "BACKUP1"
+	state := &DiskState{Version: 1, Folders: map[string]FolderRecord{"2026/47": {Time: made}}}
+	rep := copyAfterBackup(context.Background(), deps, cfg, c, diskRoot, state, "2026/47", true, made)
+	if len(rep.Removed) != 0 || !exists2(cfg.CopyPath, "2026/40/Data.zip.age") {
+		t.Fatalf("rotated without a copy: %+v", rep)
+	}
+}
+
+func exists2(dir, rel string) bool {
+	_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel)))
+	return err == nil
 }
