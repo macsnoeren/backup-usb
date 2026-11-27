@@ -16,9 +16,11 @@ Wat erin zit:
 - Schijfherkenning met ID-bestand en serienummers, ondertekend door de operator, net als de instellingen
 - Rollen: gebruiker (alleen inpluggen), operator (vault-wachtwoord), noodherstel (break-glass)
 - Rotatie: standaard 25 mappen per schijf; sleutelrotatie met opnieuw inpakken van bestaande back-ups
+- Optioneel een kopie van alle (versleutelde) back-ups in een lokale map, bijvoorbeeld op een tweede harde schijf of in een map die met OneDrive synchroniseert, met een eigen bewaartermijn
+- Een handleiding met schermafbeeldingen, te openen vanuit het programma
 - Installers: setup voor Windows, deb, rpm en tar.gz voor Linux
 
-Wat er niet in zit: een systeemimage om Windows terug te zetten, incrementele back-ups en back-ups naar netwerk of cloud. Versleuteling staat bij de open vragen.
+Wat er niet in zit: een systeemimage om Windows terug te zetten, incrementele back-ups en back-ups naar netwerk of cloud. Het programma praat zelf nooit met een netwerk of cloud; een synchronisatieprogramma zoals OneDrive mag de lokale kopie wel meenemen. Versleuteling staat bij de open vragen.
 
 ## Architectuur
 
@@ -186,6 +188,43 @@ De taak draait als de ingelogde gebruiker, zodat een `MessageBoxW` (bovenop, met
 | Verkeerde schijf | waarschuwing | "2026-W47 is voor BACKUP1, maar BACKUP2 is aangesloten" |
 | Mislukt | fout | Reden, en "oude back-ups zijn niet verwijderd" |
 
+## Kopie op een lokale locatie
+
+Naast de USB-schijven kan er een kopie van alle back-ups in een lokale map staan: een tweede interne schijf, een vaste externe harde schijf, of een map die OneDrive (of iets vergelijkbaars) synchroniseert. De kopie is een extra plek, geen vervanging: er wordt alleen gekopieerd na een geslaagde back-up op een USB-schijf.
+
+### Werking
+
+- **Aan:** zodra `copyPath` is ingevuld. Leeg (standaard) is uit.
+- **Alleen versleuteld:** de kopie bestaat alleen uit `.age`-bestanden. Is een back-up niet versleuteld (`encryption` `none`, of `auto` zonder `usb-backup.recipients`), dan wordt er niets gekopieerd, met een waarschuwing (exitcode 1). `config set copyPath` geeft dezelfde waarschuwing al bij opslaan. Zo komt een onversleutelde back-up nooit via een gesynchroniseerde map in de cloud.
+- **Moment:** na de rotatie op de USB-schijf en vóór het rapport en het uitwerpen. De schijf wordt dus pas uitgeworpen als ook de kopie klaar is; het statusscherm toont "Kopie maken, schijf niet verwijderen" met voortgang.
+- **Wat:** de periodemap die net gemaakt is, en daarna ook oudere periodemappen van deze schijf die nog niet in de kopie staan (aanvullen), nieuwste eerst, tot `copyKeep`. Een map wordt opnieuw gekopieerd als een `.sha256` op de schijf afwijkt van die in de kopie en de back-up op de schijf nieuwer is (bijvoorbeeld na opnieuw inpakken met een nieuwe sleutel). Alleen bestanden met een naam die bij een tag hoort (`<tag>.zip.age`, `.sha256`, `<tag>.index.age`) en `report.txt`; geen symlinks, geen `.part`.
+- **Indeling:** dezelfde periodemappen als op de USB-schijf, plat onder `copyPath` (zonder `targetFolder` en zonder map per schijf), met een eigen `keys.json` waarin per map staat van welke schijf, met welke sleutels en wanneer de back-up is gemaakt. Er komt geen `disk-id.json` en geen `last-backup.txt`.
+- **Veilig schrijven:** elk bestand gaat eerst naar `.part`, met `Sync`, wordt teruggelezen en vergeleken met de SHA-256 die tijdens het kopiëren is berekend, en voor `.zip.age` ook met het `.sha256`-bestand op de schijf (dat controleert meteen de USB-schijf). Pas dan volgt het hernoemen. OneDrive kan een bestand kort vergrendelen tijdens het uploaden; hernoemen en verwijderen worden daarom tot 5 keer opnieuw geprobeerd, met oplopende wachttijd tot 10 s. Een achtergebleven `.part` wordt bij de volgende kopie opgeruimd.
+- **Ruimte:** vooraf wordt de vrije ruimte op de kopielocatie gecontroleerd (grootte van wat gekopieerd moet worden + 5% + 100 MB). Past niet alles, dan gaat de huidige map voor en worden oudere mappen die nog niet in de kopie staan overgeslagen (komen een volgende keer); past ook de huidige map niet, dan wordt er niets gekopieerd, met een waarschuwing. Er wordt nooit iets in de kopie verwijderd om ruimte te maken vóór een geslaagde kopie.
+- **Mislukt:** de USB-back-up blijft geslaagd; de kopie geeft een waarschuwing (exitcode 1), een melding in het rapport en `--json` (`copy`: map, status, gekopieerde en verwijderde mappen, fout). Niet beschikbaar (externe schijf niet aangesloten, map weg) is ook een waarschuwing. Er wordt niets in een map gemaakt die niet bestaat behalve `copyPath` zelf, en alleen als de bovenliggende map bestaat.
+- **Proefrun:** `run --dry-run` toont welke mappen naar de kopie zouden gaan en welke daar zouden worden verwijderd.
+
+### Bewaren in de kopie
+
+- `copyKeep` (standaard `50`) mappen, over alle schijven samen; `0` = nooit verwijderen. `copyKeepMinDays` (standaard `0`) beschermt jonge mappen, zoals `keepMinDays`.
+- Dezelfde rotatiecode als op de USB-schijf, maar strenger: alleen mappen die in de `keys.json` van de kopie staan (dus door het programma zelf gekopieerd zijn) en precies aan een vastgelegd patroon voldoen. De map die net gekopieerd is, gaat nooit weg. Rotatie alleen na een geslaagde kopie van de huidige map.
+
+### Veiligheid van de locatie
+
+- `copyPath` staat in de ondertekende instellingen, dus alleen de operator kiest hem.
+- Bij opslaan geweigerd: een relatief pad, een netwerkpad (`\\server\share`, `\\?\UNC\…`), een pad dat gelijk is aan een bronmap, erin ligt of er een bevat (anders neemt de volgende back-up de kopieën mee), de configuratie- of logmap.
+- Bij elke kopie geweigerd (waarschuwing, niets geschreven): een `copyPath` op een aangesloten back-upschijf, en een bestaande map die niet leeg is en geen `keys.json` van een kopie heeft (een kopie start nooit in een map met andere bestanden).
+- Op Windows moet de ingelogde gebruiker in de map mogen schrijven (de back-up draait zonder beheerdersrechten); de bestanden zijn versleuteld, dus andere lezers zien alleen versleutelde gegevens. Nieuwe bestanden krijgen op Linux 0600 en mappen 0700.
+- OneDrive met "bestanden op aanvraag": een map die alleen online staat, wordt bij lezen eerst gedownload. Bladeren en herstellen vanaf de kopie kan dus langer duren; het herstelscherm meldt dat.
+
+### Herstellen vanaf de kopie
+
+`list`, `restore` en `verify` krijgen `--from-copy`: dan leest het programma de kopielocatie in plaats van de USB-schijven, met dezelfde sleutels en hetzelfde formaat. In het herstelscherm staat bovenaan een keuze *USB-schijf* of *Lokale kopie*. `status` toont ook de kopie: map, aantal back-ups, laatste kopie en vrije ruimte.
+
+### Sleutelrotatie en de kopie
+
+Na `keys rotate` staat ook `copy` in `pendingDisks` als `copyPath` is ingevuld. `keys rewrap --from-copy` pakt de bestanden in de kopie opnieuw in, op dezelfde veilige manier als op een schijf; het operatorscherm toont de kopie bij **Nu bijwerken**. Mappen die nog op een USB-schijf staan, worden daarnaast vanzelf opnieuw gekopieerd zodra die schijf is bijgewerkt (afwijkende `.sha256`).
+
 ## Installatie, configuratie en logging
 
 Na de setup (zie Installatiepakketten) registreert het programma zelf de taak in Taakplanner; dat kan ook later vanuit het instellingenscherm of met usb-backup-cli install.
@@ -232,6 +271,9 @@ Alle instellingen staan in het operatorscherm en zijn ook met `usb-backup-cli co
 | Schijven | `requireHardwareSerial` | `false` | Schijven zonder hardware-serienummer weigeren |
 | Schijven | `waitSeconds` | `30` | Hoe lang er op een schijfletter of koppeling gewacht wordt |
 | Schijven | `ejectAfter` | `true` | Schijf na een geslaagde back-up automatisch veilig verwijderen |
+| Kopie | `copyPath` | leeg | Lokale map voor een kopie van alle back-ups (zie Kopie op een lokale locatie); leeg = uit |
+| Kopie | `copyKeep` | `50` | Aantal mappen in de kopie, over alle schijven samen; `0` = nooit verwijderen |
+| Kopie | `copyKeepMinDays` | `0` | Mappen in de kopie jonger dan dit nooit verwijderen |
 | Versleuteling | `encryption` | `age` als er ontvangers zijn | `age` of `none` |
 | Versleuteling | `recipientsFile` | `usb-backup.recipients` | Publieke sleutels, één per regel |
 | Versleuteling | `vaultPath` | `%APPDATA%\USB Backup\herstel.vault` | Plek van de vault, ook op een sleutel-USB |
@@ -267,11 +309,12 @@ Een groot icoon, één zin in grote letters en hooguit één knop. Het scherm vo
 | Onbekende schijf | "Deze schijf is niet geregistreerd" | Geen |
 | Bezig | "Back-up bezig, schijf niet verwijderen", voortgang per bronmap ("Boekhouding, 2 van 3") met percentage en resterende tijd | Annuleren |
 | Controleren | "Back-up wordt gecontroleerd", voortgangsbalk | Geen |
+| Kopie maken | "Kopie maken, schijf niet verwijderen", voortgangsbalk (alleen met `copyPath`) | Annuleren (de back-up op de schijf blijft geslaagd) |
 | Gelukt | Groen vinkje: "Alles is in orde. Je kunt de schijf verwijderen" | Schijf veilig verwijderen |
 | Gelukt met waarschuwing | Oranje: "Back-up gemaakt, maar 3 bestanden waren in gebruik" | Details |
 | Mislukt | Rood: "Back-up mislukt" en de reden in gewone taal | Opnieuw proberen |
 
-Onder de hoofdzin staat altijd klein: laatste geslaagde back-up per schijf, gezondheid van de aangesloten schijf en vrije ruimte. Wordt een back-up gestart door de USB-trigger, dan opent hetzelfde venster vanzelf. De losse MessageBox-meldingen vervallen.
+Onder de hoofdzin staat altijd klein: laatste geslaagde back-up per schijf, gezondheid van de aangesloten schijf en vrije ruimte. Rechtsboven staan naast het tandwiel een knop **?** voor de handleiding (zie Handleiding). Wordt een back-up gestart door de USB-trigger, dan opent hetzelfde venster vanzelf. De losse MessageBox-meldingen vervallen.
 
 ### Systeemvak (Windows, optioneel)
 
@@ -288,11 +331,12 @@ Met `trayIcon` aan blijft `usb-backup.exe` na het sluiten van het venster draaie
 
 Bereikbaar via een tandwiel rechtsboven, alleen voor de operator en beveiligd met het vault-wachtwoord: wie dat wachtwoord kent, is operator. Het operatorscherm sluit na 5 minuten zonder activiteit. Tabbladen:
 
-- **Algemeen:** lijst met bronmappen, elk met een tag; toevoegen via een mapkiezer, tag aanpassen, verwijderen, en per map uitsluitingen (bijvoorbeeld \*.tmp). Verder hoe vaak een back-up wordt gemaakt, het aantal te bewaren back-ups en de wachttijden
+- **Algemeen:** lijst met bronmappen, elk met een tag; toevoegen via een mapkiezer, tag aanpassen, verwijderen, en per map uitsluitingen (bijvoorbeeld \*.tmp). Verder hoe vaak een back-up wordt gemaakt, het aantal te bewaren back-ups en de wachttijden. Er is één knop **Opslaan**, voor de gekozen instelling in de lijst; de frequentie (keuzelijst) en de vinkjes gelden direct bij wijzigen, zoals ze er staan. De kopielocatie heeft een knop **Kopiemap kiezen…** met een mapkiezer, en **Kopie uit**
 - **Schijven:** aangesloten en geregistreerde schijven naast elkaar; per schijf de laatste back-up en of hij aan de beurt is; knoppen Registreren (met naam) en Vergeten
 - **Versleuteling:** aan of uit, sleutelpaar maken met een scherm dat dwingt de privésleutel op te slaan of te printen, ontvangers beheren
 - **Starten bij insteken:** aan of uit, een vinkje onder Algemeen (dag- en weektaken zijn vervallen)
-- **Controle en herstel:** back-ups controleren of terugzetten met de privésleutel, logboek bekijken
+- **Controle en herstel:** back-ups controleren of terugzetten met de privésleutel, van een USB-schijf of uit de lokale kopie; logboek bekijken
+- **Help:** opent de handleiding, net als de knop **?** in het statusscherm
 
 Alles wat hier kan, kan ook met de CLI; het scherm roept dezelfde interne functies aan.
 
@@ -445,9 +489,9 @@ Een USB-trigger met de GUI start `usb-backup.exe --auto`, dat het venster toont 
 | Commando | Doel | Belangrijkste vlaggen |
 | --- | --- | --- |
 | `run` | Back-up maken van alle bronmappen, met dezelfde stappen als bij het inpluggen | `--target E:`, `--any-disk`, `--tag <tag>`, `--force`, `--wait`, `--dry-run`, `--quiet-skip`, `--json` |
-| `verify` | Bestaande back-ups opnieuw controleren; met sleutel volledig uitpakken | `--target E:`, `--week 2026-47`, `--tag <tag>`, `--all`, `--password-stdin` of `--identity <pad>`, `--json` |
-| `list` | Bladeren: weken, bronmappen en bestanden in een back-up tonen (leest de index) | `--week 2026-47`, `--tag <tag>`, `--path <map>`, `--search <tekst>`, `--password-stdin` of `--identity <pad>`, `--json` |
-| `restore` | Back-up ontsleutelen en uitpakken naar een map; ook losse bestanden of mappen | `--week 2026-47`, `--tag <tag>`, `--file <pad>`, `--to <map>`, `--original` (terug naar de oorspronkelijke plek), `--password-stdin` of `--identity <pad>` |
+| `verify` | Bestaande back-ups opnieuw controleren; met sleutel volledig uitpakken | `--from-copy`, `--target E:`, `--week 2026-47`, `--tag <tag>`, `--all`, `--password-stdin` of `--identity <pad>`, `--json` |
+| `list` | Bladeren: weken, bronmappen en bestanden in een back-up tonen (leest de index) | `--from-copy`, `--week 2026-47`, `--tag <tag>`, `--path <map>`, `--search <tekst>`, `--password-stdin` of `--identity <pad>`, `--json` |
+| `restore` | Back-up ontsleutelen en uitpakken naar een map; ook losse bestanden of mappen | `--from-copy`, `--week 2026-47`, `--tag <tag>`, `--file <pad>`, `--to <map>`, `--original` (terug naar de oorspronkelijke plek), `--password-stdin` of `--identity <pad>` |
 | `status` | Aangesloten back-upschijven tonen: naam, gezondheid, vrije ruimte, weekmappen, laatste back-up | `--json` |
 | `enroll` | Schijf registreren: ID-bestand schrijven, serienummers vastleggen | `<schijf>`, `--name BACKUP1` |
 | `disks` | Geregistreerde en aangesloten schijven naast elkaar tonen | `--json` |
@@ -464,6 +508,7 @@ Voor alle commando's gelden ook: `--config <pad>`, `--log <pad>`, `--ui` of `--n
 
 - **`--target E:`:** gebruikt deze schijf. Het label moet nog steeds BACKUP1 of BACKUP2 zijn.
 - **`--any-disk`:** laat de beurt los; elke back-upschijf is dan goed.
+- **`--from-copy`:** `list`, `restore`, `verify` en `keys rewrap` lezen de lokale kopie (`copyPath`) in plaats van de USB-schijven.
 - **`--force`:** negeert de grens van 10 minuten.
 - **`--wait <s>`:** hoe lang er op een schijfletter gewacht wordt. Standaard 0 bij de CLI-exe en 30 bij de trigger.
 - **`--dry-run`:** toont schijf, doelmap, verwachte grootte en welke weekmappen de rotatie zou verwijderen, en schrijft niets.
@@ -555,12 +600,13 @@ Windows krijgt een `USB-Backup-Setup.exe` en Linux een `.deb`, een `.rpm` en een
 - **Stil installeren:** `USB-Backup-Setup.exe /S`, met daarna `usb-backup-cli config import instellingen.json` om een vooraf gemaakte configuratie uit te rollen (zonder sleutels).
 - **Bijwerken:** een nieuwe setup over de oude heen; configuratie, registraties en vault blijven staan.
 - **Verwijderen:** haalt de exe's en de taken in Taakplanner weg. Configuratie en vault blijven staan, tenzij je dat aanvinkt; de back-ups op de USB-schijven worden nooit aangeraakt.
-- **Ondertekenen:** setup en exe's met een code-signing-certificaat via `osslsigncode` (ook op Linux), tegen SmartScreen-waarschuwingen. Zonder certificaat werkt het ook, maar met een waarschuwing bij de eerste start.
+- **Ondertekenen:** exe's en setup worden ondertekend via SignPath Foundation (gratis code-signing voor open source, certificaat op naam van SignPath Foundation), tegen SmartScreen-waarschuwingen. Zie Ondertekening. Zonder SignPath-instellingen werkt het ook, maar onondertekend en met een waarschuwing bij de eerste start.
+- **Handleiding:** `manual.html` komt naast de exe's en in het startmenu (zie Handleiding).
 
 ### Linux
 
 - **Gereedschap:** nfpm (een Go-tool) maakt `.deb` en `.rpm` vanuit één beschrijving; daarnaast een `.tar.gz` met `install.sh` voor andere distributies.
-- **Installeert:** `/usr/bin/usb-backup-cli`, `/etc/usb-backup/` voor de configuratie, de systemd-unit `usb-backup@.service`, een voorbeeld van de udev-regel, en een man-page.
+- **Installeert:** `/usr/bin/usb-backup-cli`, `/etc/usb-backup/` voor de configuratie, de systemd-unit `usb-backup@.service`, een voorbeeld van de udev-regel, een man-page en de handleiding in `/usr/share/doc/usb-backup/manual.html`.
 - **Niets automatisch aan:** na installatie draait er nog niets. Inschakelen gebeurt bewust met `usb-backup-cli install`, of met een eigen cronregel.
 - **Afhankelijkheden:** geen verplichte; `udisks2` en `smartmontools` zijn aanbevolen.
 - **Verwijderen:** `apt remove` of `dnf remove` haalt de udev-regel weg; met `purge` ook `/etc/usb-backup/`.
@@ -568,6 +614,24 @@ Windows krijgt een `USB-Backup-Setup.exe` en Linux een `.deb`, een `.rpm` en een
 ### Release
 
 Bij een git-tag bouwt de CI alles in één keer (bijvoorbeeld met GoReleaser): de exe's voor Windows amd64 en arm64, de Linux-binaries voor amd64 en arm64, de setup, de pakketten, en een `SHA256SUMS` met handtekening. Alles komt als downloads bij de release op GitHub.
+
+### Ondertekening
+
+Een code-signing-certificaat kan sinds juni 2023 niet meer als PFX-bestand worden geleverd: de privésleutel moet op een HSM of token staan. Het oude pad (`osslsigncode` met een PFX uit een CI-secret) vervalt daarom. Er is gekozen voor SignPath Foundation: gratis voor open source, de sleutel staat bij SignPath, en ondertekenen gebeurt vanuit GitHub Actions.
+
+- **Windows:** de release-workflow bouwt in een aparte job de Windows-exe's (amd64 en arm64), uploadt ze als GitHub-artefact en laat ze ondertekenen met de action `signpath/github-action-submit-signing-request` (wacht op het resultaat). Daarna wordt met de ondertekende exe's de setup gebouwd, die op dezelfde manier wordt ondertekend. De Windows-zips worden in die job gemaakt van de ondertekende exe's. GoReleaser bouwt daarna alleen nog Linux; setup en Windows-zips komen als extra bestanden in de release en in `SHA256SUMS`.
+- **Instellingen:** het secret `SIGNPATH_API_TOKEN` en de variabelen `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` en `SIGNPATH_SIGNING_POLICY_SLUG`. Ontbreekt er een, dan wordt niets ondertekend, met een waarschuwing bij een release; de rest gaat door, zoals nu.
+- **Wat SignPath eist:** OSI-licentie (GPL-3.0-or-later), alles in de repo open source, MFA voor iedereen met toegang, een vermelding "Free code signing provided by SignPath.io, certificate by SignPath Foundation" en een `CODE_SIGNING_POLICY.md` in de repo. Een release-ondertekening moet in het SignPath-portaal worden goedgekeurd.
+- **Uitgever:** Windows toont "SignPath Foundation" als uitgever, niet de naam van de maker. Daarom staat in het venster Over wie het programma maakt en waar de broncode staat.
+- **Controle in de build:** na het downloaden controleert `osslsigncode verify` dat elk Windows-bestand een geldige handtekening heeft voordat het de release in gaat.
+- **Linux:** Linux controleert zelf geen handtekeningen op programma's. Het blijft bij `SHA256SUMS` met een cosign-handtekening (sleutelloos, via GitHub Actions); de README legt uit hoe je controleert.
+
+### Handleiding
+
+- **Bron:** `docs/manual/manual.md` (Engels), met schermafbeeldingen in `docs/manual/img/`. Op GitHub is hij zo leesbaar.
+- **HTML:** `scripts/genmanual` (Go, standaardbibliotheek) maakt er één `manual.html` van, met de afbeeldingen ingebed, zodat hij zonder internet werkt. Alleen het beperkte Markdown dat de handleiding gebruikt (koppen, alinea's, lijsten, tabellen, code, afbeeldingen, koppelingen); `make manual` maakt hem, een test controleert dat elke afbeelding bestaat en dat de HTML geen scripts bevat.
+- **Schermafbeeldingen:** automatisch. Een testbuild van de GUI (build-tag `fakes`) met `USB_BACKUP_SCREENSHOTS=<map>` speelt met een nep-CLI elke toestand van het statusscherm en elk instellingenvenster af, legt het venster vast met `PrintWindow` en slaat het op als PNG. De CI maakt ze op `windows-latest` en levert ze als artefact; wie ze wil bijwerken, zet ze in `docs/manual/img/` en commit. In productie bestaat deze modus niet.
+- **In het programma:** de knop **?** en *Help* openen `manual.html` naast de exe met de standaardbrowser (`ShellExecute`, zonder shell); ontbreekt hij, dan de handleiding op GitHub. `usb-backup-cli help` noemt waar hij staat.
 
 ## Foutafhandeling en randgevallen
 
@@ -700,5 +764,5 @@ Alle tests draaien met gewoon `go test` op de eigen machine, zonder Docker of vi
 - [ ] Vergrendelde bestanden toch meenemen via een VSS-snapshot (Windows) of LVM/btrfs-snapshot (Linux)? Dat vraagt adminrechten.
 - [ ] Het teruglezen na het schrijven buiten de cache om doen (`FILE_FLAG_NO_BUFFERING`, `O_DIRECT`)?
 - [ ] Mag de vault ook op een aparte sleutel-USB staan in plaats van op de pc?
-- [ ] Code-signing-certificaat aanschaffen voor de Windows-setup, of de SmartScreen-waarschuwing accepteren?
+- [x] Code-signing-certificaat aanschaffen voor de Windows-setup, of de SmartScreen-waarschuwing accepteren? Besluit 2026-11-27: SignPath Foundation (zie Ondertekening).
 - [ ] Overstappen op ML-DSA voor de ondertekening zodra dat in de Go-standaardbibliotheek zit?
