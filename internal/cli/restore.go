@@ -43,6 +43,7 @@ func cmdRestore(c *ctx, args []string) error {
 	fs.Var(&files, "file", "`path` in the backup: a file or folder (repeatable); default everything")
 	fs.StringVar(&opts.To, "to", "", "restore into this `folder`")
 	fs.BoolVar(&opts.Original, "original", false, "restore to the original source folder (existing files are never overwritten)")
+	fs.BoolVar(&opts.FromCopy, "from-copy", false, "read the copy folder (copyPath) instead of the disks")
 	c.addKeyFlags(fs, &k)
 	asJSON := fs.Bool("json", false, "print the result as JSON")
 	pos, err := c.parse(fs, args)
@@ -51,6 +52,9 @@ func cmdRestore(c *ctx, args []string) error {
 	}
 	if err := noPositional(pos); err != nil {
 		return err
+	}
+	if opts.FromCopy && opts.Target != "" {
+		return usageErr("use either --target or --from-copy")
 	}
 	if opts.Original && opts.To != "" {
 		return usageErr("use either --to or --original")

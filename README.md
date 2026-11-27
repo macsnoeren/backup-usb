@@ -201,6 +201,25 @@ Each disk keeps 25 period folders; with two disks that is about a year of
 history. Deleting old folders only ever happens after the new backup was
 verified, and only for folders like `2026/47` that this program made.
 
+### A copy in a local folder (optional)
+
+Next to the disks, the program can keep a copy of all backups in a folder on
+this computer: a second internal disk, an external disk that stays
+connected, or a folder that OneDrive (or a similar program) syncs. The copy
+is made after every good backup to a disk, before the disk is ejected, and
+holds only encrypted files: without encryption there is no copy.
+
+```
+usb-backup-cli config set copyPath "D:\USB Backup copy"   # off: config set copyPath ""
+usb-backup-cli config set copyKeep 50                      # folders kept, of all disks
+usb-backup-cli status                                      # also shows the copy
+```
+
+The folder must be empty, or a copy made earlier; a network path, a folder in
+or around a source folder, and a folder on a backup disk are refused. A
+problem with the copy (folder missing, not enough space) never makes the
+backup fail: you get a warning (exit code 1) and the next backup tries again.
+
 ## 4. Restore files
 
 ### With the window
@@ -232,6 +251,18 @@ usb-backup-cli restore --tag Data --to /tmp/everything          # newest week
 ```
 
 Every restored file is checked against its SHA-256 before it gets its name.
+
+Without the disk, from the copy in a local folder (see *A copy in a local
+folder*): add `--from-copy` to `list`, `restore` and `verify`.
+
+```
+usb-backup-cli list --from-copy
+usb-backup-cli restore --from-copy --week 2026-47 --tag Data --file "Documents/invoice.pdf" --to ~/Restored
+usb-backup-cli verify --from-copy --all
+```
+
+With OneDrive "files on demand", a folder that is only online is downloaded
+first, so this can take a while.
 
 ## 5. Emergency restore with the break-glass key
 
@@ -319,8 +350,8 @@ usb-backup-cli help run             # flags of one command
 | Command | Purpose |
 | --- | --- |
 | `run` | Back up (`--target`, `--any-disk`, `--tag`, `--force`, `--wait`, `--dry-run`, `--quiet-skip`, `--json`) |
-| `verify` | Check backups (`--week`, `--tag`, `--all`, `--identity` or `--password-stdin`) |
-| `list`, `restore` | Browse and restore (see section 4) |
+| `verify` | Check backups (`--week`, `--tag`, `--all`, `--from-copy`, `--identity` or `--password-stdin`) |
+| `list`, `restore` | Browse and restore, also from the copy with `--from-copy` (see section 4) |
 | `status`, `disks`, `eject` | Disks |
 | `enroll`, `forget` | Register or remove a disk |
 | `keys init/passwd/rotate/rewrap/status` | Keys |

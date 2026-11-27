@@ -108,6 +108,7 @@ func cmdVerify(c *ctx, args []string) error {
 	fs.StringVar(&opts.Week, "week", "", "check this `period`, e.g. 2026-47")
 	fs.StringVar(&opts.Tag, "tag", "", "check only this source `tag`")
 	fs.BoolVar(&opts.All, "all", false, "check every period folder")
+	fs.BoolVar(&opts.FromCopy, "from-copy", false, "read the copy folder (copyPath) instead of the disks")
 	c.addKeyFlags(fs, &k)
 	full := fs.Bool("full", false, "unpack encrypted backups completely (asks the vault password)")
 	asJSON := fs.Bool("json", false, "print the result as JSON")
@@ -117,6 +118,9 @@ func cmdVerify(c *ctx, args []string) error {
 	}
 	if err := noPositional(pos); err != nil {
 		return err
+	}
+	if opts.FromCopy && opts.Target != "" {
+		return usageErr("use either --target or --from-copy")
 	}
 	cfg, err := c.loadConfig()
 	if err != nil {

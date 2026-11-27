@@ -50,6 +50,8 @@ type VerifyOptions struct {
 	// Identities decrypt the archives; empty means no key (only the hash
 	// of encrypted files is checked).
 	Identities []age.Identity
+	// FromCopy checks the copy folder (copyPath) instead of the disks.
+	FromCopy bool
 }
 
 // ArchiveCheck is the result for one archive.
@@ -206,63 +208,67 @@ func checkSHAFile(ctx context.Context, root *os.Root, rel string) error {
 	return nil
 }
 
-// Verify checks existing backups again.
+// Verify checks existing backups again, on the connected disks or with
+// FromCopy in the copy folder.
 func Verify(ctx context.Context, deps *Deps, cfg *config.Config, opts VerifyOptions) (*VerifyReport, error) {
 	release, err := deps.AcquireLock()
 	if err != nil {
 		return nil, err
 	}
 	defer release()
-	disks, err := connectedDisks(ctx, deps, cfg, opts.Target)
-	if err != nil {
-		return nil, err
-	}
 	rep := &VerifyReport{Status: StatusOK}
 	var firstErr, emptyErr error
-	for _, c := range disks {
-		rep.Disks = append(rep.Disks, c.Reg.Name)
-		root, err := fsx.OpenDiskRoot(c.Vol.Mount, cfg.TargetFolder, false)
+	note := func(err error) {
+		var e *Error
+		if errors.As(err, &e) && (e.Key == "err.noBackups" || e.Key == "err.noSuchPeriod") {
+			emptyErr = err
+		} else if firstErr == nil {
+			firstErr = err
+		}
+	}
+	if opts.FromCopy {
+		d, err := openCopySource(cfg)
 		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				emptyErr = Errorf(KindVerify, nil, "err.noBackups")
-				continue
-			}
-			return rep, Errorf(KindIO, err, "err.read")
+			return nil, err
 		}
-		folders, err := periodFolders(root, cfg)
-		if err == nil {
-			folders, err = selectFolders(folders, cfg, opts.Week, opts.All, deps.Now())
-		}
+		defer func() { _ = d.root.Close() }()
+		rep.Disks = append(rep.Disks, CopySourceName)
+		folders, err := selectFolders(d.folders, cfg, opts.Week, opts.All, deps.Now())
 		if err != nil {
-			_ = root.Close()
-			var e *Error
-			if errors.As(err, &e) && (e.Key == "err.noBackups" || e.Key == "err.noSuchPeriod") {
-				emptyErr = err
-			} else if firstErr == nil {
-				firstErr = err
-			}
-			continue
+			note(err)
+		} else if err := verifyFolders(ctx, deps, d.root, CopySourceName, folders, opts, rep, &firstErr); err != nil {
+			return rep, err
 		}
-		for _, f := range folders {
-			names, err := archivesIn(root, f.Rel, opts.Tag)
+	} else {
+		disks, err := connectedDisks(ctx, deps, cfg, opts.Target)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range disks {
+			rep.Disks = append(rep.Disks, c.Reg.Name)
+			root, err := fsx.OpenDiskRoot(c.Vol.Mount, cfg.TargetFolder, false)
 			if err != nil {
-				_ = root.Close()
+				if errors.Is(err, fs.ErrNotExist) {
+					emptyErr = Errorf(KindVerify, nil, "err.noBackups")
+					continue
+				}
 				return rep, Errorf(KindIO, err, "err.read")
 			}
-			for _, name := range names {
-				deps.emit(Event{Event: "state", State: "verifying", Tag: name, Disk: c.Reg.Name})
-				chk, err := verifyArchive(ctx, root, f.Rel, name, opts.Identities)
-				rep.Archives = append(rep.Archives, chk)
-				if err == nil && chk.Mode == "full" && strings.HasSuffix(name, crypt.Suffix) {
-					rep.Decrypted++
-				}
-				if err != nil && firstErr == nil {
-					firstErr = err
-				}
-				deps.Log.Info("verified", "disk", c.Reg.Name, "file", f.Rel+"/"+name, "mode", chk.Mode, "status", chk.Status)
+			folders, err := periodFolders(root, cfg)
+			if err == nil {
+				folders, err = selectFolders(folders, cfg, opts.Week, opts.All, deps.Now())
+			}
+			if err != nil {
+				_ = root.Close()
+				note(err)
+				continue
+			}
+			err = verifyFolders(ctx, deps, root, c.Reg.Name, folders, opts, rep, &firstErr)
+			_ = root.Close()
+			if err != nil {
+				return rep, err
 			}
 		}
-		_ = root.Close()
 	}
 	if firstErr == nil && len(rep.Archives) == 0 {
 		firstErr = emptyErr
@@ -275,6 +281,30 @@ func Verify(ctx context.Context, deps *Deps, cfg *config.Config, opts VerifyOpti
 		return rep, firstErr
 	}
 	return rep, nil
+}
+
+// verifyFolders checks the archives in folders. A failed check goes into
+// firstErr; only an error reading a folder is returned.
+func verifyFolders(ctx context.Context, deps *Deps, root *os.Root, name string, folders []rotate.Folder, opts VerifyOptions, rep *VerifyReport, firstErr *error) error {
+	for _, f := range folders {
+		names, err := archivesIn(root, f.Rel, opts.Tag)
+		if err != nil {
+			return Errorf(KindIO, err, "err.read")
+		}
+		for _, n := range names {
+			deps.emit(Event{Event: "state", State: "verifying", Tag: n, Disk: name})
+			chk, err := verifyArchive(ctx, root, f.Rel, n, opts.Identities)
+			rep.Archives = append(rep.Archives, chk)
+			if err == nil && chk.Mode == "full" && strings.HasSuffix(n, crypt.Suffix) {
+				rep.Decrypted++
+			}
+			if err != nil && *firstErr == nil {
+				*firstErr = err
+			}
+			deps.Log.Info("verified", "disk", name, "file", f.Rel+"/"+n, "mode", chk.Mode, "status", chk.Status)
+		}
+	}
+	return nil
 }
 
 func verifyArchive(ctx context.Context, root *os.Root, folder, name string, ids []age.Identity) (ArchiveCheck, error) {

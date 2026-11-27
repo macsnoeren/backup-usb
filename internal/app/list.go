@@ -31,6 +31,7 @@ import (
 
 	"github.com/macsnoeren/backup-usb/internal/archive"
 	"github.com/macsnoeren/backup-usb/internal/config"
+	"github.com/macsnoeren/backup-usb/internal/disk"
 	"github.com/macsnoeren/backup-usb/internal/fsx"
 	"github.com/macsnoeren/backup-usb/internal/rotate"
 )
@@ -43,6 +44,8 @@ type ListOptions struct {
 	Path       string
 	Search     string
 	Identities []age.Identity
+	// FromCopy reads the copy folder (copyPath) instead of the disks.
+	FromCopy bool
 }
 
 // ListPeriod is one period folder with its sources.
@@ -79,6 +82,65 @@ type openedDisk struct {
 	Candidate
 	root    *os.Root
 	folders []rotate.Folder
+	// copy is set for the copy folder: the disk of each folder is in it.
+	copy *CopyState
+}
+
+// diskOf returns the disk a folder belongs to: the disk itself, or for the
+// copy the disk it was copied from.
+func (d *openedDisk) diskOf(rel string) string {
+	if d.copy != nil {
+		// keys.json of the copy is untrusted: only a valid disk name is
+		// shown.
+		if f, ok := d.copy.Folders[rel]; ok && disk.ValidName(f.Disk) {
+			return f.Disk
+		}
+	}
+	return d.Reg.Name
+}
+
+// CopySourceName is the name of the copy folder where a disk name is shown.
+const CopySourceName = "copy"
+
+// openSources opens the connected disks, or with fromCopy the copy folder.
+func openSources(ctx context.Context, deps *Deps, cfg *config.Config, target string, fromCopy bool) ([]openedDisk, error) {
+	if !fromCopy {
+		return openDisks(ctx, deps, cfg, target)
+	}
+	d, err := openCopySource(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return []openedDisk{*d}, nil
+}
+
+// openCopySource opens the copy folder for reading: only a folder with the
+// keys.json of a copy, and only the folders recorded in it.
+func openCopySource(cfg *config.Config) (*openedDisk, error) {
+	if cfg.CopyPath == "" {
+		return nil, Errorf(KindUsage, nil, "err.noCopyPath")
+	}
+	st, err := os.Stat(cfg.CopyPath)
+	if err != nil || !st.IsDir() {
+		return nil, Errorf(KindNoDisk, err, "err.copyMissing", cfg.CopyPath)
+	}
+	root, err := os.OpenRoot(cfg.CopyPath)
+	if err != nil {
+		return nil, Errorf(KindNoDisk, err, "err.copyMissing", cfg.CopyPath)
+	}
+	state, err := ReadCopyState(root)
+	if err != nil {
+		_ = root.Close()
+		return nil, Errorf(KindVerify, err, "err.notACopy", cfg.CopyPath)
+	}
+	folders, err := copyFolders(root, state, cfg)
+	if err != nil {
+		_ = root.Close()
+		return nil, Errorf(KindIO, err, "err.read")
+	}
+	d := &openedDisk{root: root, folders: folders, copy: state}
+	d.Reg.Name = CopySourceName
+	return d, nil
 }
 
 func openDisks(ctx context.Context, deps *Deps, cfg *config.Config, target string) ([]openedDisk, error) {
@@ -142,7 +204,7 @@ func findPeriod(disks []openedDisk, cfg *config.Config, label string, now time.T
 
 // List shows the periods, or the files of one source from its index.
 func List(ctx context.Context, deps *Deps, cfg *config.Config, opts ListOptions) (*ListResult, error) {
-	disks, err := openDisks(ctx, deps, cfg, opts.Target)
+	disks, err := openSources(ctx, deps, cfg, opts.Target, opts.FromCopy)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +226,7 @@ func List(ctx context.Context, deps *Deps, cfg *config.Config, opts ListOptions)
 				if f.Shared && len(names) == 0 {
 					continue // only holds other backups
 				}
-				p := ListPeriod{Disk: d.Reg.Name, Period: f.Period.Label(), Folder: f.Rel, Tags: []string{}}
+				p := ListPeriod{Disk: d.diskOf(f.Rel), Period: f.Period.Label(), Folder: f.Rel, Tags: []string{}}
 				for _, n := range names {
 					m := archiveFileRe.FindStringSubmatch(n)
 					p.Tags = append(p.Tags, m[1])
@@ -187,7 +249,7 @@ func List(ctx context.Context, deps *Deps, cfg *config.Config, opts ListOptions)
 		return nil, err
 	}
 	defer src.Close()
-	res := &ListResult{Disk: d.Reg.Name, Period: f.Period.Label(), Tag: opts.Tag, FromIndex: src.fromIndex}
+	res := &ListResult{Disk: d.diskOf(f.Rel), Period: f.Period.Label(), Tag: opts.Tag, FromIndex: src.fromIndex}
 	res.Entries = filterEntries(src.index.Entries, opts.Path, opts.Search)
 	return res, nil
 }

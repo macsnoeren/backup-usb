@@ -74,6 +74,21 @@ func cmdStatus(c *ctx, args []string) error {
 			fmt.Fprintln(w, c.p.T("status.needsUpdate"))
 		}
 	}
+	if cp := rep.Copy; cp != nil {
+		switch {
+		case !cp.Available:
+			fmt.Fprintln(w, c.p.T("status.copyMissing", cp.Path, cp.Problem))
+		default:
+			last := c.p.T("status.never")
+			if cp.LastCopy != nil {
+				last = cp.LastCopy.Local().Format("2006-01-02 15:04")
+			}
+			fmt.Fprintln(w, c.p.T("status.copy", cp.Path, cp.Folders, last, app.HumanBytes(cp.FreeBytes)))
+			if cp.NeedsUpdate {
+				fmt.Fprintln(w, c.p.T("status.copyNeedsUpdate"))
+			}
+		}
+	}
 	switch {
 	case !rep.Encrypted:
 		fmt.Fprintln(w, c.p.T("status.notEncrypted"))

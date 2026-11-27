@@ -206,3 +206,10 @@ The window and the icon were only compiled, not run on Windows; see `handmatige-
 | 4 | The save of `keys.json` after a failed removal ignored its error. | low | Joined with the error. |
 | 5 | A parent folder swapped for a link between finding and deleting. | low (accepted) | Stays inside the copy folder (`os.Root`); whoever can do that can delete those files anyway. |
 | 6 | Deleting outside the copy folder, folders not in `keys.json`, folders dated in the future, `copyKeep` 0, `copyKeepMinDays`, retries, the dry run. | checked | All through `os.Root` with real folders only; future folders ignored; the dry run writes nothing. |
+
+## T15.5: restoring from the copy (self-review)
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| 1 | The disk name of a folder comes from `keys.json` of the copy (untrusted, synced) and was printed by `list` and `restore`: control characters could reach the terminal. | low | Only a valid disk name is shown, otherwise "copy". Test. |
+| 2 | Reading the copy: `keys.json` must be the one of a copy; only folders in it that match a pattern; archives, indexes and restored names go through the same code as for a disk (hash files, `SafeRel`, `os.Root`, no overwriting). Nothing is written in the copy. | checked | `make security` OK. |

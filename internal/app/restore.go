@@ -53,6 +53,8 @@ type RestoreOptions struct {
 	To         string
 	Original   bool
 	Identities []age.Identity
+	// FromCopy reads the copy folder (copyPath) instead of the disks.
+	FromCopy bool
 }
 
 // Renamed is a restored file that got a new name because the original name
@@ -102,7 +104,7 @@ func Restore(ctx context.Context, deps *Deps, cfg *config.Config, opts RestoreOp
 		return nil, err
 	}
 	defer release()
-	disks, err := openDisks(ctx, deps, cfg, opts.Target)
+	disks, err := openSources(ctx, deps, cfg, opts.Target, opts.FromCopy)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +130,7 @@ func Restore(ctx context.Context, deps *Deps, cfg *config.Config, opts RestoreOp
 		return nil, Errorf(KindIO, err, "err.restoreWrite", dest)
 	}
 	defer func() { _ = root.Close() }()
-	rep := &RestoreReport{Disk: d.Reg.Name, Period: f.Period.Label(), Tag: src.index.Tag, Destination: dest, FromIndex: src.fromIndex, Decrypted: src.encrypted}
+	rep := &RestoreReport{Disk: d.diskOf(f.Rel), Period: f.Period.Label(), Tag: src.index.Tag, Destination: dest, FromIndex: src.fromIndex, Decrypted: src.encrypted}
 	day := deps.Now().Format("2006-01-02")
 	var dirTimes []archive.Entry
 	for i, e := range entries {

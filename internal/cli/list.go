@@ -37,6 +37,7 @@ func cmdList(c *ctx, args []string) error {
 	fs.StringVar(&opts.Tag, "tag", "", "show the files of this source `tag`")
 	fs.StringVar(&opts.Path, "path", "", "show this `folder` in the backup")
 	fs.StringVar(&opts.Search, "search", "", "find files whose path contains `text`")
+	fs.BoolVar(&opts.FromCopy, "from-copy", false, "read the copy folder (copyPath) instead of the disks")
 	c.addKeyFlags(fs, &k)
 	asJSON := fs.Bool("json", false, "print the result as JSON")
 	pos, err := c.parse(fs, args)
@@ -45,6 +46,9 @@ func cmdList(c *ctx, args []string) error {
 	}
 	if err := noPositional(pos); err != nil {
 		return err
+	}
+	if opts.FromCopy && opts.Target != "" {
+		return usageErr("use either --target or --from-copy")
 	}
 	cfg, err := c.loadConfig()
 	if err != nil {

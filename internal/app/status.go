@@ -58,6 +58,56 @@ type StatusReport struct {
 	// BreakglassTested is when the break-glass key last worked; nil if it
 	// was never tested.
 	BreakglassTested *time.Time `json:"breakglassTested,omitempty"`
+	// Copy is the copy folder, when copyPath is set.
+	Copy *CopyStatus `json:"copy,omitempty"`
+}
+
+// CopyStatus describes the copy folder.
+type CopyStatus struct {
+	Path      string `json:"path"`
+	Available bool   `json:"available"`
+	Folders   int    `json:"folders"`
+	// LastCopy is when a folder was last copied.
+	LastCopy  *time.Time `json:"lastCopy,omitempty"`
+	FreeBytes uint64     `json:"freeBytes,omitempty"`
+	// NeedsUpdate is set when the copy holds backups for a retired key.
+	NeedsUpdate bool `json:"needsUpdate"`
+	// Problem says why the copy cannot be read.
+	Problem string `json:"problem,omitempty"`
+}
+
+// copyStatus reads the copy folder; it never writes anything.
+func copyStatus(deps *Deps, cfg *config.Config, current map[string]bool) *CopyStatus {
+	cs := &CopyStatus{Path: cfg.CopyPath}
+	d, err := openCopySource(cfg)
+	if err != nil {
+		cs.Problem = errorText(msgPrinter(deps), err)
+		return cs
+	}
+	defer func() { _ = d.root.Close() }()
+	cs.Available = true
+	cs.Folders = countBackups(d.folders, deps.Now())
+	for _, f := range d.copy.Folders {
+		if cs.LastCopy == nil || f.Copied.After(*cs.LastCopy) {
+			t := f.Copied
+			cs.LastCopy = &t
+		}
+	}
+	if free, _, err := deps.copySpace(cfg.CopyPath); err == nil {
+		cs.FreeBytes = free
+	}
+	cs.NeedsUpdate = copyNeedsUpdate(d.copy, current)
+	return cs
+}
+
+// copyNeedsUpdate reports whether the copy has folders encrypted for a key
+// that is no longer in the recipients file.
+func copyNeedsUpdate(st *CopyState, current map[string]bool) bool {
+	ds := &DiskState{Folders: map[string]FolderRecord{}}
+	for rel, f := range st.Folders {
+		ds.Folders[rel] = FolderRecord{Time: f.Time, Keys: f.Keys}
+	}
+	return needsUpdate(ds, current)
 }
 
 // Status describes the connected backup disks. It needs no password.
@@ -111,6 +161,9 @@ func Status(ctx context.Context, deps *Deps, cfg *config.Config) (*StatusReport,
 			deps.Log.Warn("cannot open backup folder", "disk", c.Reg.Name, "err", err)
 		}
 		rep.Disks = append(rep.Disks, ds)
+	}
+	if cfg.CopyPath != "" {
+		rep.Copy = copyStatus(deps, cfg, current)
 	}
 	return rep, nil
 }

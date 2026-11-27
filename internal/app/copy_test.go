@@ -485,3 +485,15 @@ func exists2(dir, rel string) bool {
 	_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel)))
 	return err == nil
 }
+
+// A disk name from keys.json of the copy is only shown when it is valid.
+func TestCopyDiskNameShownSafely(t *testing.T) {
+	st := newCopyState()
+	st.Folders["2026/47"] = CopyFolder{Disk: "BACKUP1"}
+	st.Folders["2026/45"] = CopyFolder{Disk: "\x1b]0;evil\x07"}
+	d := &openedDisk{copy: st}
+	d.Reg.Name = CopySourceName
+	if d.diskOf("2026/47") != "BACKUP1" || d.diskOf("2026/45") != CopySourceName || d.diskOf("2026/01") != CopySourceName {
+		t.Fatal(d.diskOf("2026/45"))
+	}
+}
