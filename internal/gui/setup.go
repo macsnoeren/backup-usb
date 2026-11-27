@@ -31,6 +31,7 @@ import (
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/config"
 	"github.com/macsnoeren/backup-usb/internal/msg"
+	"github.com/macsnoeren/backup-usb/internal/week"
 )
 
 // GearAction is what the gear button does.
@@ -191,4 +192,15 @@ func NextDiskName(disks []app.RegisteredDisk) string {
 			return name
 		}
 	}
+}
+
+// ScheduleArgs returns the command that saves the frequency picked in the
+// drop-down list (index i), or nil when nothing changes. The choice takes
+// effect at once, like the check boxes: there is no second Save button.
+func ScheduleArgs(i int, current week.Schedule) []string {
+	all := week.Schedules()
+	if i < 0 || i >= len(all) || all[i] == current {
+		return nil
+	}
+	return []string{"config", "set", "schedule", string(all[i])}
 }

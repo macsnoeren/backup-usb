@@ -73,3 +73,7 @@ Welke schijf nieuw is en wanneer het venster naar voren komt, is met automatisch
 - [ ] **T12.3** Met een echt code-signing-certificaat in de secrets `WINDOWS_CERT_PFX_BASE64`/`WINDOWS_CERT_PASSWORD`: de CI ondertekent exe's en setup (Eigenschappen > Digitale handtekeningen); zonder certificaat slaagt de stap met een waarschuwing. Lokaal getest met een zelfondertekend certificaat (zonder tijdstempel) en zonder certificaat.
 - [ ] **T12.4** Een test-tag (bijv. `v0.1.0-rc1`) op GitHub levert via `release.yml` een release met: Windows-zips (amd64, arm64), `USB-Backup-Setup.exe`, Linux-`.tar.gz`, `.deb` en `.rpm` (amd64, arm64), `SHA256SUMS` met `SHA256SUMS.sig` en `.pem` (cosign). Lokaal gecontroleerd met `goreleaser release --snapshot --skip=publish,sign` (alle bestanden, setup in de checksums); nog niet op GitHub gedraaid.
 - [ ] **T12.5** Een nieuwe gebruiker maakt met alleen de README een back-up en zet een bestand terug (Windows met het venster, Linux met de CLI).
+
+## Kopie, handleiding en één knop Opslaan (fase 15)
+
+- [ ] **T15.1** Onder Algemeen staat nog één knop **Opslaan** (voor de instelling in de lijst). Een andere frequentie kiezen in de keuzelijst slaat hem meteen op: de regel `schedule` in de lijst verandert mee, `usb-backup.json` is ondertekend (`usb-backup-cli run --dry-run` geeft geen exitcode 7). Dezelfde keuze nog eens doet niets; bij een fout springt de lijst terug.

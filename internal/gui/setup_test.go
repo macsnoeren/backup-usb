@@ -252,3 +252,34 @@ func TestNeedsAdmin(t *testing.T) {
 		}
 	}
 }
+
+func TestScheduleArgs(t *testing.T) {
+	all := week.Schedules()
+	for _, tc := range []struct {
+		name    string
+		i       int
+		current week.Schedule
+		want    []string
+	}{
+		{"change", indexOf(all, week.Month), week.ISOWeek, []string{"config", "set", "schedule", string(week.Month)}},
+		{"same as now", indexOf(all, week.ISOWeek), week.ISOWeek, nil},
+		{"nothing selected", -1, week.ISOWeek, nil},
+		{"out of range", len(all), week.ISOWeek, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ScheduleArgs(tc.i, tc.current)
+			if strings.Join(got, " ") != strings.Join(tc.want, " ") || (got == nil) != (tc.want == nil) {
+				t.Fatalf("ScheduleArgs(%d, %s) = %q, want %q", tc.i, tc.current, got, tc.want)
+			}
+		})
+	}
+}
+
+func indexOf(list []week.Schedule, s week.Schedule) int {
+	for i, x := range list {
+		if x == s {
+			return i
+		}
+	}
+	return -1
+}

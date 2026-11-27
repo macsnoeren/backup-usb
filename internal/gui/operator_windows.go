@@ -261,8 +261,8 @@ func (o *operator) general(parent ui.Parent) {
 	for _, s := range week.Schedules() {
 		often = append(often, o.t("gui.schedule."+string(s)))
 	}
-	schedule := combo(m, 145, 445, 340, 0, often...)
-	saveSchedule := button(m, o.t("gui.save"), 520, 443, 110)
+	schedule := combo(m, 145, 445, 485, 0, often...)
+	current := week.ISOWeek
 	usb := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.usbTrigger")).Position(ui.Dpi(10, 482)).Size(ui.Dpi(620, 20)))
 	tray := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.trayIcon")).Position(ui.Dpi(10, 508)).Size(ui.Dpi(620, 20)))
 	login := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.startAtLogin")).Position(ui.Dpi(10, 534)).Size(ui.Dpi(620, 20)))
@@ -287,6 +287,7 @@ func (o *operator) general(parent ui.Parent) {
 			v, _ := cfg.Get(k)
 			setList.AddItem(k, v)
 		}
+		current = cfg.Schedule
 		for i, s := range week.Schedules() {
 			if s == cfg.Schedule {
 				schedule.SelectIndex(i)
@@ -301,14 +302,13 @@ func (o *operator) general(parent ui.Parent) {
 		_ = m.Hwnd().SetTimer(timerOperator, 5000)
 		return 0
 	})
-	saveSchedule.On().BnClicked(func() {
-		i := schedule.SelectedIndex()
-		if i < 0 {
-			return
+	schedule.On().CbnSelChange(func() {
+		// Takes effect at once, like the check boxes; on an error the list
+		// goes back to what is saved.
+		if args := ScheduleArgs(schedule.SelectedIndex(), current); args != nil {
+			o.report(m, o.call(args...), "")
 		}
-		if o.report(m, o.call("config", "set", "schedule", string(week.Schedules()[i])), o.t("gui.saved")) {
-			fill()
-		}
+		fill()
 	})
 	usb.On().BnClicked(func() {
 		// Takes effect at once; the box shows what really is the case.
