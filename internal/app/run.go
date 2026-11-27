@@ -885,6 +885,13 @@ func encryptionFor(dir string, cfg *config.Config) (*encryption, error) {
 	return &encryption{Recipients: rec, age: rs}, nil
 }
 
+// Encrypts reports whether a backup with these settings would be encrypted.
+// Missing or invalid recipients count as not encrypted.
+func Encrypts(dir string, cfg *config.Config) bool {
+	enc, err := encryptionFor(dir, cfg)
+	return err == nil && enc != nil
+}
+
 // archiveName is the file name of a source's archive.
 func archiveName(cfg *config.Config, tag string, encrypted bool) string {
 	n := cfg.ArchiveFile(tag)

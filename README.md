@@ -289,6 +289,9 @@ manual edit makes every run stop with exit code 7).
 | `exclude` | `*.tmp`, `~$*`, `Thumbs.db`, `desktop.ini` | Skipped for every source (`*.tmp` matches a name, `logs/*.log` a path) |
 | `keepPerDisk` | `25` | Backups kept per disk; `0` = never delete |
 | `keepMinDays` | `0` | Never delete folders younger than this |
+| `copyPath` | empty (off) | Local folder for a copy of all encrypted backups, for example on a second disk or in a folder that OneDrive syncs; not a network path, not in or around a source folder |
+| `copyKeep` | `50` | Backups kept in the copy, of all disks together; `0` = never delete |
+| `copyKeepMinDays` | `0` | Never delete folders in the copy younger than this |
 | `freeSpaceAction` | `stop` | Too little space: `stop`, or `deleteOldest` (only if that frees enough; the newest older backup always stays) |
 | `schedule` | `isoWeek` | A backup per `isoWeek`, `day` or `month`, or at every `insert` of a disk; changing it also changes a `folderPattern` that does not fit |
 | `folderPattern` | `{year}\{week}` | Folder layout. Default for `day`: `{year}\{month}-{day}`, `month`: `{year}-{month}`, `insert`: `{year}\{month}-{day}_{hour}{minute}` |

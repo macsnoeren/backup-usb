@@ -48,7 +48,7 @@ func (c *ctx) loadConfig() (*config.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := cfg.Validate(config.ValidateOptions{SkipPathCheck: true}); err != nil {
+	if err := cfg.Validate(config.ValidateOptions{SkipPathCheck: true, ConfigDir: c.configDir()}); err != nil {
 		return nil, app.Errorf(app.KindUsage, err, "err.config", err.Error())
 	}
 	c.p.Lang = msg.Lang(cfg.Language)

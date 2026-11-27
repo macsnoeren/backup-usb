@@ -135,16 +135,24 @@ func cmdConfigSet(c *ctx, args []string) error {
 		return usageErr("%v", err)
 	}
 	// Only paths that were just entered must exist.
-	if err := cfg.Validate(config.ValidateOptions{SkipPathCheck: pos[0] != "sources"}); err != nil {
+	if err := cfg.Validate(config.ValidateOptions{SkipPathCheck: pos[0] != "sources", ConfigDir: c.configDir()}); err != nil {
 		return app.Errorf(app.KindUsage, err, "err.config", err.Error())
 	}
 	done := c.p.T("cfg.changed", pos[0], oldV, newV)
 	if pos[0] == "schedule" && cfg.FolderPattern != pattern {
 		done += "\n" + c.p.T("cfg.changed", "folderPattern", pattern, cfg.FolderPattern)
 	}
-	return c.saveConfig(cfg, *stdin, *vaultPath, func(l func(string, ...any)) {
+	if err := c.saveConfig(cfg, *stdin, *vaultPath, func(l func(string, ...any)) {
 		l("setting changed", "key", pos[0], "old", oldV, "new", newV)
-	}, done)
+	}, done); err != nil {
+		return err
+	}
+	// A copy is only made of encrypted backups: say so at once.
+	if (pos[0] == "copyPath" || pos[0] == "encryption") && cfg.CopyPath != "" && !app.Encrypts(c.configDir(), cfg) {
+		fmt.Fprintln(c.env.Stderr, c.p.T("msg.copyNotEncrypted"))
+		return quietErr{app.Errorf(app.KindWarning, nil, "msg.copyNotEncrypted")}
+	}
+	return nil
 }
 
 // saveConfig signs and saves the settings, logs and prints done.

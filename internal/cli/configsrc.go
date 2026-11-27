@@ -69,7 +69,7 @@ func cmdConfigAddSource(c *ctx, args []string) error {
 		return app.Errorf(app.KindUsage, err, "err.config", fmt.Sprintf("%q does not exist or is not a folder", abs))
 	}
 	cfg.Sources = append(cfg.Sources, config.Source{Tag: *tag, Path: abs, Exclude: excludes})
-	if err := cfg.Validate(config.ValidateOptions{SkipPathCheck: true}); err != nil {
+	if err := cfg.Validate(config.ValidateOptions{SkipPathCheck: true, ConfigDir: c.configDir()}); err != nil {
 		return app.Errorf(app.KindUsage, err, "err.config", err.Error())
 	}
 	return c.saveConfig(cfg, *stdin, *vaultPath, func(l func(string, ...any)) {
@@ -169,7 +169,7 @@ func cmdConfigImport(c *ctx, args []string) error {
 	if err != nil {
 		return app.Errorf(app.KindUsage, err, "err.config", err.Error())
 	}
-	if err := cfg.Validate(config.ValidateOptions{}); err != nil {
+	if err := cfg.Validate(config.ValidateOptions{ConfigDir: c.configDir()}); err != nil {
 		return app.Errorf(app.KindUsage, err, "err.config", err.Error())
 	}
 	// The current settings must be valid too (signature), so an import

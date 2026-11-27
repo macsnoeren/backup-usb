@@ -72,6 +72,11 @@ type Config struct {
 	KeepPerDisk     int    `json:"keepPerDisk"`
 	KeepMinDays     int    `json:"keepMinDays"`
 	FreeSpaceAction string `json:"freeSpaceAction"`
+	// Copy: a copy of all (encrypted) backups in a local folder; empty
+	// CopyPath is off.
+	CopyPath        string `json:"copyPath"`
+	CopyKeep        int    `json:"copyKeep"`
+	CopyKeepMinDays int    `json:"copyKeepMinDays"`
 	// Zip
 	CompressionLevel int      `json:"compressionLevel"`
 	StoreExtensions  []string `json:"storeExtensions"`
@@ -134,6 +139,9 @@ func Defaults() *Config {
 		KeepPerDisk:            25,
 		KeepMinDays:            0,
 		FreeSpaceAction:        FreeSpaceStop,
+		CopyPath:               "",
+		CopyKeep:               50,
+		CopyKeepMinDays:        0,
 		CompressionLevel:       6,
 		StoreExtensions:        []string{"jpg", "png", "mp4", "mov", "zip", "7z", "rar", "docx", "xlsx", "pptx"},
 		LockedFiles:            LockedSkip,

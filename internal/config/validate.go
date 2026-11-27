@@ -25,6 +25,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/macsnoeren/backup-usb/internal/week"
@@ -34,6 +35,9 @@ import (
 type ValidateOptions struct {
 	// SkipPathCheck does not check that source paths exist.
 	SkipPathCheck bool
+	// ConfigDir, when set, is the configuration folder: copyPath must not
+	// be it, its log folder, or in or around them.
+	ConfigDir string
 }
 
 var (
@@ -101,10 +105,23 @@ func (c *Config) Validate(opts ValidateOptions) error {
 	nonNeg := []struct {
 		key string
 		v   int
-	}{{"minIntervalHours", c.MinIntervalHours}, {"duplicateGuardMinutes", c.DuplicateGuardMinutes}, {"keepPerDisk", c.KeepPerDisk}, {"keepMinDays", c.KeepMinDays}}
+	}{{"minIntervalHours", c.MinIntervalHours}, {"duplicateGuardMinutes", c.DuplicateGuardMinutes}, {"keepPerDisk", c.KeepPerDisk}, {"keepMinDays", c.KeepMinDays}, {"copyKeep", c.CopyKeep}, {"copyKeepMinDays", c.CopyKeepMinDays}}
 	for _, n := range nonNeg {
 		if n.v < 0 {
 			bad(n.key, "must be 0 or more, not %d", n.v)
+		}
+	}
+	if c.CopyPath != "" {
+		var others []string
+		if opts.ConfigDir != "" {
+			others = []string{opts.ConfigDir, c.LogDir(opts.ConfigDir)}
+		}
+		err := CheckCopyPath(c.CopyPath, runtime.GOOS, c.Sources, others...)
+		if err == nil {
+			err = checkCopyPathResolved(c.CopyPath, runtime.GOOS, c.Sources, others...)
+		}
+		if err != nil {
+			bad("copyPath", "%v", err)
 		}
 	}
 	oneOf("freeSpaceAction", c.FreeSpaceAction, []string{FreeSpaceStop, FreeSpaceDeleteOldest}, bad)
