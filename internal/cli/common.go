@@ -103,6 +103,7 @@ func (c *ctx) newDeps(cfg *config.Config) *app.Deps {
 		Sleep:     c.env.Sleep,
 		LockPath:  c.env.LockPath,
 		Events:    c.emitter(),
+		CopySpace: c.env.CopySpace,
 	}
 }
 

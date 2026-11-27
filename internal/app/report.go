@@ -58,6 +58,8 @@ type DryRunInfo struct {
 	ExpectedBytes uint64   `json:"expectedBytes"`
 	RequiredBytes uint64   `json:"requiredBytes"`
 	WouldRotate   []string `json:"wouldRotate"`
+	// Copy is the plan for the copy folder, when copyPath is set.
+	Copy *CopyPlan `json:"copy,omitempty"`
 }
 
 // RunReport is the summary of a run: rapport/report.txt and the --json
@@ -83,7 +85,9 @@ type RunReport struct {
 	Messages []string       `json:"messages,omitempty"`
 	Sources  []SourceReport `json:"sources"`
 	DryRun   *DryRunInfo    `json:"dryRun,omitempty"`
-	Error    string         `json:"error,omitempty"`
+	// Copy is the result of the copy in the copy folder (copyPath).
+	Copy  *CopyReport `json:"copy,omitempty"`
+	Error string      `json:"error,omitempty"`
 	// MessageKeys are the translation keys of Messages, for the GUI.
 	MessageKeys []string `json:"messageKeys,omitempty"`
 }

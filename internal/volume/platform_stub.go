@@ -40,3 +40,9 @@ func (stubFinder) Mount(_ context.Context, v Volume) (Volume, func() error, erro
 	return v, func() error { return nil }, errUnsupported
 }
 func (stubFinder) Eject(context.Context, Volume) error { return errUnsupported }
+
+// PathSpace is not supported on this platform.
+func PathSpace(string) (uint64, uint64, error) { return 0, 0, errUnsupported }
+
+// IsRemotePath is always false on this platform.
+func IsRemotePath(string) bool { return false }

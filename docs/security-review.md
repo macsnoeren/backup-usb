@@ -182,3 +182,16 @@ No secrets, new dependencies or external programs.
 | 10 | Exit with a vault password in memory. | checked | Not while a dialog or the settings are open. |
 
 The window and the icon were only compiled, not run on Windows; see `handmatige-tests.md`. No new module (`Shell_NotifyIcon` is in windigo).
+
+## T15.2 and T15.3: the copy in a local folder (reviewed by an agent that did not write the code)
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| 1 | The copy is flat: a disk (or a disk an attacker wrote to) could replace and clean up folders in the copy that came from another disk, and a replacement went file by file, so a failure halfway removed a good copy. | medium | Only a folder that came from the same disk is replaced, and only by a backup that is not older. All files of a folder are written and checked as `.part` first; only then they get their names. Tests. |
+| 2 | Cancelling the first copy left an empty period folder without `keys.json`: every later run refused the folder as someone else's. | medium (fails safe) | A new copy folder gets its `keys.json` before anything else. Test. |
+| 3 | `report.txt` of an older folder can be the unredacted report of a run without encryption (file names) and would go to the synced folder. | low | Only the report of this run, which is redacted, is copied. Test. |
+| 4 | Cleaning up `.part` files walked the whole copy folder and removed any `*.txt.part` and the like, also files of other programs. | low | Only `keys.json.part` and parts of copied names in folders of `keys.json` or of the plan. Test. |
+| 5 | `keys.json` of the copy was renamed once; OneDrive can lock it. | low | Written with the same retries as the other files. |
+| 6 | Place checks: a disk mounted inside the copy folder; the network check on a folder that does not exist yet; `\\?\C:\` taken for a network path on Windows. | low | Checked both ways round; the network check looks at the nearest folder that exists; a long local path is local. Mapped network drives (Windows) and NFS, SMB and similar (Linux) count as network. Junctions are not resolved (the operator chooses the path; no rights are gained). |
+| 7 | An `archiveName` with a prefix was never copied, without a warning. | low | Every name that `archiveName` allows. Test. |
+| 8 | Unencrypted data in the copy, paths outside it, untrusted files on the disk, verification before the rename, errors on write/Sync/Close/rename, file modes, logs and JSON. | checked | Only `.zip.age`, its `.sha256` and `.index.age`; everything through `os.Root`; only regular files, exact sizes; read back and compared with the SHA-256 and the `.sha256` on the disk; 0600/0700. Fuzz test for `keys.json` of the copy. |

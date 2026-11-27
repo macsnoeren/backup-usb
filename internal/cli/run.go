@@ -108,6 +108,16 @@ func (c *ctx) printRunSummary(r *app.RunReport) {
 		} else {
 			fmt.Fprintf(w, c.p.T("dry.rotate")+"\n", strings.Join(r.DryRun.WouldRotate, ", "))
 		}
+		if cp := r.DryRun.Copy; cp != nil {
+			if cp.Problem != "" {
+				fmt.Fprintln(w, c.p.T("dry.copyProblem", cp.Path, cp.Problem))
+			} else {
+				fmt.Fprintln(w, c.p.T("dry.copy", cp.Path, strings.Join(cp.WouldCopy, ", ")))
+			}
+			if len(cp.WouldRemove) > 0 {
+				fmt.Fprintln(w, c.p.T("dry.copyRemove", strings.Join(cp.WouldRemove, ", ")))
+			}
+		}
 		fmt.Fprintln(w, c.p.T("dry.nothingWritten"))
 		return
 	}

@@ -143,12 +143,16 @@ func (s *DiskState) Write(root *os.Root) error {
 
 // AddPattern records a pattern if it is not there yet.
 func (s *DiskState) AddPattern(p string, sch week.Schedule) {
-	for _, r := range s.Patterns {
+	s.Patterns = addPattern(s.Patterns, p, sch)
+}
+
+func addPattern(list []PatternRecord, p string, sch week.Schedule) []PatternRecord {
+	for _, r := range list {
 		if r.Pattern == p && r.Schedule == sch {
-			return
+			return list
 		}
 	}
-	s.Patterns = append(s.Patterns, PatternRecord{Pattern: p, Schedule: sch})
+	return append(list, PatternRecord{Pattern: p, Schedule: sch})
 }
 
 // maxPatterns bounds the patterns taken from a disk: each one means walking
@@ -157,9 +161,13 @@ const maxPatterns = 64
 
 // RotationPatterns returns the recorded patterns. Invalid entries (the file
 // is untrusted) are ignored.
-func (s *DiskState) RotationPatterns() []*week.Pattern {
+func (s *DiskState) RotationPatterns() []*week.Pattern { return parsePatterns(s.Patterns) }
+
+// parsePatterns parses recorded patterns, at most maxPatterns, ignoring
+// invalid ones.
+func parsePatterns(records []PatternRecord) []*week.Pattern {
 	var out []*week.Pattern
-	for _, r := range s.Patterns {
+	for _, r := range records {
 		if p, err := week.ParsePattern(r.Pattern, r.Schedule); err == nil {
 			out = append(out, p)
 		}

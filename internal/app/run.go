@@ -77,6 +77,12 @@ type Deps struct {
 	Events func(Event)
 	// LockPath overrides the single-instance lock (tests).
 	LockPath string
+	// CopySpace returns the free and total bytes at the copy folder;
+	// nil uses the file system (tests replace it).
+	CopySpace func(path string) (free, total uint64, err error)
+	// IsRemote reports whether a folder is on the network; nil asks the
+	// operating system.
+	IsRemote func(path string) bool
 
 	mountMu sync.Mutex
 	mounts  []func() error
@@ -404,9 +410,10 @@ func Run(ctx context.Context, deps *Deps, cfg *config.Config, opts RunOptions) (
 	// Deferred before the disk is opened, so it runs after everything on the
 	// disk is closed again, and while the lock is still held.
 	eject := false
+	var ejectCtx context.Context
 	defer func() {
 		if eject {
-			ejectAfter(ctx, deps, c, rep, p)
+			ejectAfter(ejectCtx, deps, c, rep, p)
 		}
 	}()
 	deps.Log.Info("backup disk found", "disk", c.Reg.Name, "device", c.Vol.Device, "period", per.Label())
@@ -477,6 +484,9 @@ func Run(ctx context.Context, deps *Deps, cfg *config.Config, opts RunOptions) (
 	if opts.DryRun {
 		return dryRun(ctx, deps, rep, c, root, state, cfg, pol, need, folder, per)
 	}
+	// Ejecting after a good backup must not be stopped by a cancel during
+	// the copy: the backup on the disk is good by then.
+	ejectCtx = context.WithoutCancel(ctx)
 
 	if err := CheckFileSystem(c.Vol, need); err != nil {
 		return rep, err
@@ -626,6 +636,24 @@ func Run(ctx context.Context, deps *Deps, cfg *config.Config, opts RunOptions) (
 			rep.addMessage(p, "msg.turnNotSaved")
 		}
 	}
+	// The copy in a local folder: after the rotation on the disk, before the
+	// report and ejecting. It never makes the backup fail.
+	if cfg.CopyPath != "" {
+		rep.Copy = copyAfterBackup(ctx, deps, cfg, c, root, state, folder, enc != nil, now)
+		switch rep.Copy.Status {
+		case StatusOK:
+			rep.addMessage(p, "msg.copyDone", len(rep.Copy.Copied), rep.Copy.Path)
+		case StatusWarning:
+			warnings = true
+			rep.addMessage(p, "msg.copyLater", len(rep.Copy.Later), rep.Copy.Path)
+		case CopySkipped:
+			warnings = true
+			rep.addMessage(p, "msg.copyNotEncrypted")
+		default:
+			warnings = true
+			rep.addMessage(p, "msg.copyFailed", rep.Copy.Error)
+		}
+	}
 	if free, total, err := deps.Finder.Space(ctx, c.Vol); err == nil {
 		rep.FreeBytes, rep.TotalBytes = free, total
 	}
@@ -648,6 +676,9 @@ func Run(ctx context.Context, deps *Deps, cfg *config.Config, opts RunOptions) (
 	}
 	rep.Finished = deps.Now()
 	writeReportFile(deps, root, folder, rep, cfg)
+	if rep.Copy != nil && rep.Copy.Status != StatusFailed && rep.Copy.Status != CopySkipped {
+		copyReportFile(ejectCtx, deps, cfg, c, root, folder)
+	}
 	deps.emit(Event{Event: "state", State: "done", Disk: c.Reg.Name})
 	eject = cfg.EjectAfter && c.Vol.Removable
 	if warnings {
@@ -813,6 +844,9 @@ func dryRun(ctx context.Context, deps *Deps, rep *RunReport, c *Candidate, root 
 	}
 	for _, s := range cfg.Sources {
 		rep.Sources = append(rep.Sources, SourceReport{Tag: s.Tag, Status: StatusDryRun, Archive: archiveName(cfg, s.Tag, rep.Encrypted)})
+	}
+	if cfg.CopyPath != "" {
+		info.Copy = dryRunCopy(ctx, deps, cfg, c, root, state, folder, rep.Encrypted, now)
 	}
 	rep.DryRun = info
 	rep.Status = StatusDryRun

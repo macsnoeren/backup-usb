@@ -174,3 +174,20 @@ func resolve(p string) string {
 		cur = parent
 	}
 }
+
+// PathWithin reports whether child is parent or lies in it, looking only at
+// the text of the paths (for goos). Invalid paths give false.
+func PathWithin(child, parent, goos string) bool {
+	c, err := pathParts(child, goos)
+	if err != nil {
+		return false
+	}
+	p, err := pathParts(parent, goos)
+	if err != nil {
+		return false
+	}
+	return len(c) >= len(p) && overlaps(c, p)
+}
+
+// ResolvePath resolves symlinks in the longest existing part of p.
+func ResolvePath(p string) string { return resolve(p) }

@@ -71,6 +71,8 @@ type Env struct {
 	Tasks task.Registrar
 	// Executable replaces the path of this program (tests).
 	Executable string
+	// CopySpace replaces the free space of the copy folder (tests).
+	CopySpace func(path string) (free, total uint64, err error)
 }
 
 // Run executes the command line in args (args[0] is the program name) and

@@ -57,6 +57,9 @@ func RenderReport(r *RunReport, lang msg.Lang) string {
 	if len(r.Rotated) > 0 {
 		line("report.rotated", strings.Join(r.Rotated, ", "))
 	}
+	if r.Copy != nil {
+		line("report.copy", copyLine(p, r.Copy))
+	}
 	if r.Error != "" {
 		line("report.error", r.Error)
 	}
@@ -105,4 +108,19 @@ func RenderReport(r *RunReport, lang msg.Lang) string {
 		}
 	}
 	return b.String()
+}
+
+// copyLine is the copy result in one line of report.txt.
+func copyLine(p msg.Printer, c *CopyReport) string {
+	s := p.T("status."+c.Status) + ", " + c.Path
+	if len(c.Copied) > 0 {
+		s += " (" + p.T("report.copied") + " " + strings.Join(c.Copied, ", ") + ")"
+	}
+	if len(c.Removed) > 0 {
+		s += " (" + p.T("report.copyRemoved") + " " + strings.Join(c.Removed, ", ") + ")"
+	}
+	if c.Error != "" {
+		s += ": " + c.Error
+	}
+	return s
 }
