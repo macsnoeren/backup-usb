@@ -600,7 +600,7 @@ Windows krijgt een `USB-Backup-Setup.exe` en Linux een `.deb`, een `.rpm` en een
 - **Stil installeren:** `USB-Backup-Setup.exe /S`, met daarna `usb-backup-cli config import instellingen.json` om een vooraf gemaakte configuratie uit te rollen (zonder sleutels).
 - **Bijwerken:** een nieuwe setup over de oude heen; configuratie, registraties en vault blijven staan.
 - **Verwijderen:** haalt de exe's en de taken in Taakplanner weg. Configuratie en vault blijven staan, tenzij je dat aanvinkt; de back-ups op de USB-schijven worden nooit aangeraakt.
-- **Ondertekenen:** exe's en setup worden ondertekend via SignPath Foundation (gratis code-signing voor open source, certificaat op naam van SignPath Foundation), tegen SmartScreen-waarschuwingen. Zie Ondertekening. Zonder SignPath-instellingen werkt het ook, maar onondertekend en met een waarschuwing bij de eerste start.
+- **Ondertekenen:** setup en exe's met een code-signing-certificaat via `osslsigncode` (ook op Linux), tegen SmartScreen-waarschuwingen. Zonder certificaat werkt het ook, maar met een waarschuwing bij de eerste start.
 - **Handleiding:** `manual.html` komt naast de exe's en in het startmenu (zie Handleiding).
 
 ### Linux
@@ -614,17 +614,6 @@ Windows krijgt een `USB-Backup-Setup.exe` en Linux een `.deb`, een `.rpm` en een
 ### Release
 
 Bij een git-tag bouwt de CI alles in één keer (bijvoorbeeld met GoReleaser): de exe's voor Windows amd64 en arm64, de Linux-binaries voor amd64 en arm64, de setup, de pakketten, en een `SHA256SUMS` met handtekening. Alles komt als downloads bij de release op GitHub.
-
-### Ondertekening
-
-Een code-signing-certificaat kan sinds juni 2023 niet meer als PFX-bestand worden geleverd: de privésleutel moet op een HSM of token staan. Het oude pad (`osslsigncode` met een PFX uit een CI-secret) vervalt daarom. Er is gekozen voor SignPath Foundation: gratis voor open source, de sleutel staat bij SignPath, en ondertekenen gebeurt vanuit GitHub Actions.
-
-- **Windows:** de release-workflow bouwt in een aparte job de Windows-exe's (amd64 en arm64), uploadt ze als GitHub-artefact en laat ze ondertekenen met de action `signpath/github-action-submit-signing-request` (wacht op het resultaat). Daarna wordt met de ondertekende exe's de setup gebouwd, die op dezelfde manier wordt ondertekend. De Windows-zips worden in die job gemaakt van de ondertekende exe's. GoReleaser bouwt daarna alleen nog Linux; setup en Windows-zips komen als extra bestanden in de release en in `SHA256SUMS`.
-- **Instellingen:** het secret `SIGNPATH_API_TOKEN` en de variabelen `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` en `SIGNPATH_SIGNING_POLICY_SLUG`. Ontbreekt er een, dan wordt niets ondertekend, met een waarschuwing bij een release; de rest gaat door, zoals nu.
-- **Wat SignPath eist:** OSI-licentie (GPL-3.0-or-later), alles in de repo open source, MFA voor iedereen met toegang, een vermelding "Free code signing provided by SignPath.io, certificate by SignPath Foundation" en een `CODE_SIGNING_POLICY.md` in de repo. Een release-ondertekening moet in het SignPath-portaal worden goedgekeurd.
-- **Uitgever:** Windows toont "SignPath Foundation" als uitgever, niet de naam van de maker. Daarom staat in het venster Over wie het programma maakt en waar de broncode staat.
-- **Controle in de build:** na het downloaden controleert `osslsigncode verify` dat elk Windows-bestand een geldige handtekening heeft voordat het de release in gaat.
-- **Linux:** Linux controleert zelf geen handtekeningen op programma's. Het blijft bij `SHA256SUMS` met een cosign-handtekening (sleutelloos, via GitHub Actions); de README legt uit hoe je controleert.
 
 ### Handleiding
 
@@ -764,5 +753,5 @@ Alle tests draaien met gewoon `go test` op de eigen machine, zonder Docker of vi
 - [ ] Vergrendelde bestanden toch meenemen via een VSS-snapshot (Windows) of LVM/btrfs-snapshot (Linux)? Dat vraagt adminrechten.
 - [ ] Het teruglezen na het schrijven buiten de cache om doen (`FILE_FLAG_NO_BUFFERING`, `O_DIRECT`)?
 - [ ] Mag de vault ook op een aparte sleutel-USB staan in plaats van op de pc?
-- [x] Code-signing-certificaat aanschaffen voor de Windows-setup, of de SmartScreen-waarschuwing accepteren? Besluit 2026-11-27: SignPath Foundation (zie Ondertekening).
+- [ ] Code-signing-certificaat aanschaffen voor de Windows-setup, of de SmartScreen-waarschuwing accepteren? SignPath Foundation is geprobeerd, maar gaf geen account (28-11-2026); dat pad is vervallen.
 - [ ] Overstappen op ML-DSA voor de ondertekening zodra dat in de Go-standaardbibliotheek zit?
