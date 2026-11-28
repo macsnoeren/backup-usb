@@ -107,6 +107,29 @@ jobs:
           name: dist
           path: dist/
 
+  screenshots:
+    # The screenshots of the manual (docs/manual/img): the window of a test
+    # build plays every screen with a stand-in for the CLI. Download the
+    # artifact and commit the pictures to update them.
+    if: github.event_name != 'schedule'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Make the screenshots
+        shell: bash
+        run: make screenshots
+      - name: Check that every picture is there
+        shell: bash
+        run: |
+          for f in docs/manual/img/*.png; do test -s "dist/screenshots/$(basename "$f")" || { echo "missing $(basename "$f")"; exit 1; }; done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: screenshots
+          path: dist/screenshots/*.png
+
   vulncheck:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest

@@ -104,6 +104,11 @@ type mainWindow struct {
 // without administrator rights.
 func Main(args []string) int {
 	runtime.LockOSThread()
+	if testMode != nil { // only in a test build (build tag "fakes")
+		if code, ok := testMode(args); ok {
+			return code
+		}
+	}
 	o := ParseOptions(args)
 	if o.Settings && !singleInstance(settingsMutex) {
 		return 0
@@ -176,7 +181,22 @@ func secondStart(o Options) {
 	}
 }
 
+// testMode, when set, may take over the program (screenshots, see
+// screenshots_windows.go). It is only set in a build with the tag "fakes".
+var testMode func(args []string) (code int, ok bool)
+
+// modalHook, when set, sees every modal window as it is made (screenshots).
+var modalHook func(m *ui.Modal, title string)
+
 func newMainWindow(cli CLI, p msg.Printer, o Options, tray TraySettings, hidden bool) *mainWindow {
+	m := newMainWindowControls(cli, p, o, tray, hidden)
+	m.events()
+	return m
+}
+
+// newMainWindowControls makes the status screen and its controls, without
+// the events that start backups.
+func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings, hidden bool) *mainWindow {
 	settingsOnly := o.Settings
 	opts := ui.OptsMain().Title(p.T("gui.title")).Size(ui.Dpi(560, 300)).Center(true)
 	var menu win.HMENU
@@ -199,7 +219,6 @@ func newMainWindow(cli CLI, p msg.Printer, o Options, tray TraySettings, hidden 
 	m.progress = ui.NewProgressBar(wnd, ui.OptsProgressBar().Position(ui.Dpi(60, 140)).Size(ui.Dpi(440, 18)).Range(0, 100))
 	m.action = ui.NewButton(wnd, ui.OptsButton().Text("").Position(ui.Dpi(190, 170)).Width(ui.DpiX(180)))
 	m.footer = ui.NewStatic(wnd, ui.OptsStatic().Text("").Position(ui.Dpi(20, 210)).Size(ui.Dpi(520, 60)))
-	m.events()
 	return m
 }
 

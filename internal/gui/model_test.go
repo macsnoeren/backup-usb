@@ -19,12 +19,18 @@ package gui
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/msg"
 	"github.com/macsnoeren/backup-usb/internal/secmem"
+	"github.com/macsnoeren/backup-usb/internal/testutil"
 )
 
 func play(m *Model, lines ...string) View {
@@ -213,5 +219,83 @@ func TestRunning(t *testing.T) {
 	a := &Attendant{Inserted: true}
 	if got := a.Next(Event{Event: "state", State: "copying"}, View{State: StateCopying}, false); got != AttentionShow {
 		t.Fatalf("copying: %v", got)
+	}
+}
+
+// The screenshot mode makes exactly the pictures the manual uses, and each
+// status screenshot shows the state its name says.
+func TestScreensMatchManual(t *testing.T) {
+	md, err := os.ReadFile(filepath.Join(testutil.RepoRoot(), "docs", "manual", "manual.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inManual []string
+	for _, m := range regexp.MustCompile(`(?m)^!\[[^\]]*\]\(img/([a-z0-9-]+)\.png\)$`).FindAllStringSubmatch(string(md), -1) {
+		inManual = append(inManual, m[1])
+	}
+	var made []string
+	for _, s := range Screens {
+		made = append(made, s.Name)
+	}
+	sort.Strings(inManual)
+	sort.Strings(made)
+	if strings.Join(inManual, " ") != strings.Join(made, " ") {
+		t.Fatalf("manual uses %v, the screenshot mode makes %v", inManual, made)
+	}
+	want := map[string]State{"status-insert": StateNoDisk, "status-busy": StateBusy, "status-copying": StateCopying, "status-done": StateDone, "status-warning": StateDoneWarning, "status-failed": StateFailed}
+	for _, s := range Screens {
+		if len(s.Lines) == 0 {
+			if s.Window == "" {
+				t.Errorf("%s: neither events nor a window", s.Name)
+			}
+			continue
+		}
+		m := NewModel(msg.EN, func() time.Time { return screenTime })
+		m.SetStatus(ScreenStatus())
+		if v := play(m, s.Lines...); v.State != want[s.Name] || v.Footer == "" {
+			t.Errorf("%s: state %s, footer %q", s.Name, v.State, v.Footer)
+		}
+	}
+}
+
+func TestFakeAnswer(t *testing.T) {
+	for _, args := range [][]string{{"config", "show", "--json-stream"}, {"status", "--json-stream"}, {"disks", "--json-stream"}, {"list", "--json-stream"}, {"keys", "status", "--json", "--json-stream", "--password-stdin"}, {"install", "--check", "--json", "--json-stream"}, {"something", "--json-stream"}} {
+		var e Event
+		if err := json.Unmarshal([]byte(FakeAnswer(args)), &e); err != nil || e.Event != "result" || len(e.Report) == 0 {
+			t.Fatalf("%v: %v %+v", args, err, e)
+		}
+	}
+	var cfg map[string]any
+	if json.Unmarshal(Event{Report: mustReport(t, FakeAnswer([]string{"config", "show", "--json-stream"}))}.Report, &cfg); cfg["copyPath"] == "" {
+		t.Fatal("config without copy folder")
+	}
+}
+
+func mustReport(t *testing.T, line string) json.RawMessage {
+	var e Event
+	if err := json.Unmarshal([]byte(line), &e); err != nil {
+		t.Fatal(err)
+	}
+	return e.Report
+}
+
+// The screenshot mode reads environment variables and stands in for the
+// CLI: it may only exist in a test build.
+func TestScreenshotModeOnlyInTestBuild(t *testing.T) {
+	data, err := os.ReadFile("screenshots_windows.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?m)^//go:build fakes$`).Match(data) {
+		t.Fatal("screenshots_windows.go is not limited to the build tag fakes")
+	}
+	for _, f := range []string{"gui_windows.go", "dialogs_windows.go"} {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(src), "USB_BACKUP_SCREENSHOT") {
+			t.Fatalf("%s reads the screenshot variables", f)
+		}
 	}
 }

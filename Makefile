@@ -29,7 +29,7 @@ GOLANGCI_LINT := $(call tool,golangci-lint)
 GOVULNCHECK   := $(call tool,govulncheck)
 GOSEC         := $(call tool,gosec)
 
-.PHONY: icon notices manual release-check setup-windows packages-linux gosec-raw all test test-integration test-e2e test-long cover lint security fuzz \
+.PHONY: icon notices manual screenshots release-check setup-windows packages-linux gosec-raw all test test-integration test-e2e test-long cover lint security fuzz \
         build-windows build-linux build-testbin clean
 
 all: lint test build-linux build-windows
@@ -108,6 +108,13 @@ build-testbin:
 # that works without internet (dist/manual.html), for the installers.
 manual:
 	$(GO) run ./scripts/genmanual -version $(VERSION) -in docs/manual/manual.md -out dist/manual.html
+
+# Windows only: the screenshots of the manual, made by the window of a test
+# build (build tag "fakes") in dist/screenshots; copy them to
+# docs/manual/img to update the manual.
+screenshots:
+	GOOS=windows $(BUILD) -tags fakes -ldflags "-H windowsgui" -o dist/test/usb-backup-screens.exe ./cmd/usb-backup
+	USB_BACKUP_SCREENSHOTS="$(CURDIR)/dist/screenshots" dist/test/usb-backup-screens.exe
 
 # The program icon (.ico, PNG and the Windows resource objects), drawn by
 # scripts/genicon. A test fails when the files do not match the drawing.
