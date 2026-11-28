@@ -69,6 +69,7 @@ type mainWindow struct {
 	progress *ui.ProgressBar
 	action   *ui.Button
 	gear     *ui.Button
+	help     *ui.Button
 	menu     win.HMENU
 	cli      CLI
 	p        msg.Printer
@@ -214,6 +215,8 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 	wnd := ui.NewMain(opts)
 	m := &mainWindow{wnd: wnd, menu: menu, cli: cli, p: p, auto: o.Auto, settingsOnly: settingsOnly, opts: o, start: tray, model: NewModel(p.Lang, time.Now)}
 	m.gear = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.btn.settings")).Position(ui.Dpi(510, 8)).Width(ui.DpiX(36)))
+	m.help = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.btn.help")).Position(ui.Dpi(470, 8)).Width(ui.DpiX(36)))
+	m.help.On().BnClicked(func() { openManual(m.wnd, p) })
 	m.head = ui.NewStatic(wnd, ui.OptsStatic().Text(p.T("gui.checking")).Position(ui.Dpi(20, 40)).Size(ui.Dpi(520, 50)).CtrlStyle(co.SS_CENTER))
 	m.detail = ui.NewStatic(wnd, ui.OptsStatic().Text("").Position(ui.Dpi(20, 95)).Size(ui.Dpi(520, 40)).CtrlStyle(co.SS_CENTER))
 	m.progress = ui.NewProgressBar(wnd, ui.OptsProgressBar().Position(ui.Dpi(60, 140)).Size(ui.Dpi(440, 18)).Range(0, 100))
@@ -529,5 +532,20 @@ func (m *mainWindow) render(v View) {
 	m.gear.Hwnd().EnableWindow(idle)
 	if m.menu != 0 {
 		_ = m.menu.EnableMenuItemByCmd(idle, cmdSettings, cmdExit)
+	}
+}
+
+// openManual opens manual.html next to the program in the default browser
+// (ShellExecute, no shell), or the manual on GitHub when it is not there.
+func openManual(owner ui.Parent, p msg.Printer) {
+	target := app.ManualURL
+	if exe, err := os.Executable(); err == nil {
+		target = app.ManualLocation(exe, "windows", func(f string) bool {
+			st, err := os.Stat(f)
+			return err == nil && st.Mode().IsRegular()
+		})
+	}
+	if err := shellExecute("open", target); err != nil {
+		_, _ = owner.Hwnd().MessageBox(p.T("gui.noManual", target), p.T("gui.title"), co.MB_ICONWARNING)
 	}
 }

@@ -18,6 +18,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -58,5 +59,23 @@ func TestConfigSetCopyPath(t *testing.T) {
 	w.stdin = testPassword + "\n"
 	if code, _, errOut := w.run("config", "set", "encryption", "none", "--password-stdin", "--vault", w.vaultPath()); code != 1 || !strings.Contains(errOut, "not encrypted") {
 		t.Fatalf("encryption none: exit %d %s", code, errOut)
+	}
+}
+
+// help says where the manual is: next to the program when it is there,
+// otherwise on GitHub.
+func TestHelpNamesManual(t *testing.T) {
+	w := newWorld(t)
+	dir := t.TempDir()
+	env := w.env()
+	env.Executable = filepath.Join(dir, "usb-backup-cli")
+	if _, out, _ := run(t, env, "help"); !strings.Contains(out, "The manual: https://github.com/") {
+		t.Fatalf("without manual.html: %s", out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "manual.html"), []byte("<html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := run(t, env, "help"); !strings.Contains(out, "The manual: "+filepath.Join(dir, "manual.html")) {
+		t.Fatalf("with manual.html: %s", out)
 	}
 }

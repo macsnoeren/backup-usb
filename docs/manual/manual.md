@@ -112,6 +112,9 @@ At the bottom of the window you see, per disk, the last backup, the free
 space and the health of the disk, and the copy in a local folder if there is
 one.
 
+The **?** button at the top right opens this manual; in the settings it is
+under **Help**.
+
 ## 4. Several disks
 
 With more than one disk the disks take turns: the one that was used longest

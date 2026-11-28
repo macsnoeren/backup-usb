@@ -206,7 +206,7 @@ func showOperatorLogin(mw *mainWindow) {
 
 // settings is the operator screen: one button per section.
 func (o *operator) settings() {
-	m := newModal(o.main.wnd, o.t("gui.settings"), 320, 300)
+	m := newModal(o.main.wnd, o.t("gui.settings"), 320, 340)
 	o.watchTimeout(m)
 	sections := []struct {
 		key string
@@ -218,6 +218,7 @@ func (o *operator) settings() {
 		{"gui.tab.restore", o.restore},
 		{"gui.tab.log", o.logAndLanguage},
 		{"gui.tab.about", o.about},
+		{"gui.tab.help", func(parent ui.Parent) { openManual(parent, o.main.p) }},
 	}
 	for i, s := range sections {
 		s := s

@@ -299,6 +299,7 @@ func cmdVersion(c *ctx, args []string) error {
 func cmdHelp(c *ctx, args []string) error {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") || args[0] == "help" {
 		fmt.Fprint(c.env.Stdout, c.p.T("help.usage"))
+		fmt.Fprintln(c.env.Stdout, c.p.T("help.manual", c.manualLocation()))
 		return nil
 	}
 	cmd, ok := commands[args[0]]
@@ -319,4 +320,16 @@ func commandNames() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// manualLocation is where the manual of this installation is.
+func (c *ctx) manualLocation() string {
+	exe, err := c.executable()
+	if err != nil {
+		return app.ManualURL
+	}
+	return app.ManualLocation(exe, runtime.GOOS, func(p string) bool {
+		st, err := os.Stat(p)
+		return err == nil && st.Mode().IsRegular()
+	})
 }
