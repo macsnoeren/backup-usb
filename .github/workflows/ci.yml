@@ -98,6 +98,9 @@ jobs:
           for f in dist/*.rpm; do rpm -qlp "$f"; done
           for f in dist/*.tar.gz; do tar -tzf "$f"; done
           dpkg --contents dist/usb-backup_*_amd64.deb | grep -q ' ./usr/bin/usb-backup-cli$'
+          dpkg --contents dist/usb-backup_*_amd64.deb | grep -q ' ./usr/share/doc/usb-backup/manual.html$'
+          rpm -qlp dist/usb-backup-*.x86_64.rpm | grep -q '^/usr/share/doc/usb-backup/manual.html$'
+          tar -tzf dist/usb-backup-*-linux-amd64.tar.gz | grep -q '/manual.html$'
           rpm -qlp dist/*x86_64.rpm | grep -qx /usr/bin/usb-backup-cli
       - uses: actions/upload-artifact@v6
         with:

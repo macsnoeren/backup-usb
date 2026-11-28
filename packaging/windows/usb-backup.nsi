@@ -91,6 +91,7 @@ Section "USB Backup (required)" SecMain
   File "${DIST}\README.md"
   File "${DIST}\LICENSE"
   File "${DIST}\THIRD-PARTY-NOTICES.txt"
+  File "${DIST}\manual.html"
   ; Older versions could make daily and weekly tasks.
   nsExec::Exec '"$INSTDIR\usb-backup-cli.exe" uninstall --trigger daily'
   nsExec::Exec '"$INSTDIR\usb-backup-cli.exe" uninstall --trigger weekly'
@@ -117,6 +118,7 @@ SectionEnd
 
 Section "Start menu shortcut" SecStartMenu
   CreateShortCut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\usb-backup.exe"
+  CreateShortCut "$SMPROGRAMS\${APP} manual.lnk" "$INSTDIR\manual.html"
 SectionEnd
 
 Section /o "Desktop shortcut" SecDesktop
@@ -153,9 +155,11 @@ Section "un.USB Backup" UnSecMain
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
+  Delete "$INSTDIR\manual.html"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${APP}.lnk"
+  Delete "$SMPROGRAMS\${APP} manual.lnk"
   Delete "$DESKTOP\${APP}.lnk"
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "$$d = $\'$INSTDIR$\'; $$p = [Environment]::GetEnvironmentVariable($\'Path$\', $\'Machine$\'); [Environment]::SetEnvironmentVariable($\'Path$\', (($$p -split $\';$\') | Where-Object { $$_ -ne $$d }) -join $\';$\', $\'Machine$\')"'
   DeleteRegKey HKLM "${UNINSTKEY}"

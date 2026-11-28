@@ -29,7 +29,7 @@ GOLANGCI_LINT := $(call tool,golangci-lint)
 GOVULNCHECK   := $(call tool,govulncheck)
 GOSEC         := $(call tool,gosec)
 
-.PHONY: icon notices release-check setup-windows packages-linux gosec-raw all test test-integration test-e2e test-long cover lint security fuzz \
+.PHONY: icon notices manual release-check setup-windows packages-linux gosec-raw all test test-integration test-e2e test-long cover lint security fuzz \
         build-windows build-linux build-testbin clean
 
 all: lint test build-linux build-windows
@@ -82,15 +82,15 @@ CLEANVER := $(patsubst %-dirty,%,$(VERSION))
 SEMVER := $(if $(filter v%,$(CLEANVER)),$(patsubst v%,%,$(CLEANVER)),0.0.0-dev+$(CLEANVER))
 
 # Windows setup (NSIS runs on Linux).
-setup-windows: # after build-windows (and signing); does not rebuild, so signatures stay
+setup-windows: manual # after build-windows (and signing); does not rebuild, so signatures stay
 	cp README.md LICENSE THIRD-PARTY-NOTICES.txt dist/
 	$(MAKENSIS) -V2 -DVERSION=$(SEMVER) -DDIST=$(CURDIR)/dist -DOUT=$(CURDIR)/dist/USB-Backup-Setup.exe packaging/windows/usb-backup.nsi
 
 # Linux packages: .deb and .rpm (nfpm) and .tar.gz with install.sh, for
 # amd64 and arm64.
 LINUX_TAR_FILES := packaging/linux/install.sh packaging/linux/usb-backup@.service \
-	packaging/linux/usb-backup-cli.1 README.md LICENSE THIRD-PARTY-NOTICES.txt
-packages-linux: build-linux
+	packaging/linux/usb-backup-cli.1 README.md LICENSE THIRD-PARTY-NOTICES.txt dist/manual.html
+packages-linux: build-linux manual
 	for a in amd64 arm64; do \
 		mkdir -p dist/nfpm && cp dist/linux-$$a/usb-backup-cli dist/nfpm/usb-backup-cli || exit 1; \
 		for p in deb rpm; do VERSION=$(SEMVER) ARCH=$$a $(NFPM) package -f packaging/linux/nfpm.yaml -p $$p -t dist/ || exit 1; done; \
@@ -103,6 +103,11 @@ packages-linux: build-linux
 # Test binary with fake disks and a fake clock (build tag "fakes"). Never ship it.
 build-testbin:
 	$(BUILD) -tags fakes -ldflags "-X main.version=$(VERSION)" -o dist/test/usb-backup-cli$(shell $(GO) env GOEXE) ./cmd/usb-backup-cli
+
+# The manual: docs/manual/manual.md with its screenshots as one HTML file
+# that works without internet (dist/manual.html), for the installers.
+manual:
+	$(GO) run ./scripts/genmanual -version $(VERSION) -in docs/manual/manual.md -out dist/manual.html
 
 # The program icon (.ico, PNG and the Windows resource objects), drawn by
 # scripts/genicon. A test fails when the files do not match the drawing.

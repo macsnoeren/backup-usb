@@ -62,6 +62,10 @@ contents:
     dst: /usr/share/doc/usb-backup/THIRD-PARTY-NOTICES.txt
     file_info:
       mode: 0644
+  - src: dist/manual.html
+    dst: /usr/share/doc/usb-backup/manual.html
+    file_info:
+      mode: 0644
 scripts:
   preremove: packaging/linux/scripts/preremove.sh
   postremove: packaging/linux/scripts/postremove.sh

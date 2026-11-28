@@ -29,9 +29,10 @@ if [ "${1:-}" = "--remove" ]; then
   /usr/local/bin/usb-backup-cli uninstall --trigger all >/dev/null 2>&1 || true
   for f in /usr/local/bin/usb-backup-cli /etc/systemd/system/usb-backup@.service \
            /etc/systemd/system/usb-backup.service /etc/systemd/system/usb-backup.timer \
-           /usr/local/share/man/man1/usb-backup-cli.1; do
+           /usr/local/share/man/man1/usb-backup-cli.1 /usr/local/share/doc/usb-backup/manual.html; do
     if [ -f "$f" ]; then rm -f "$f"; fi
   done
+  rmdir /usr/local/share/doc/usb-backup 2>/dev/null || true
   systemctl daemon-reload >/dev/null 2>&1 || true
   echo "Removed. /etc/usb-backup and the backups on the disks were kept."
   exit 0
@@ -43,5 +44,7 @@ sed 's#/usr/bin/usb-backup-cli#/usr/local/bin/usb-backup-cli#' "$here/$u" > "/et
 chmod 0644 "/etc/systemd/system/$u"
 install -d /usr/local/share/man/man1
 install -m 0644 "$here/usb-backup-cli.1" /usr/local/share/man/man1/usb-backup-cli.1
+install -d /usr/local/share/doc/usb-backup
+install -m 0644 "$here/manual.html" /usr/local/share/doc/usb-backup/manual.html
 systemctl daemon-reload >/dev/null 2>&1 || true
 echo "Installed /usr/local/bin/usb-backup-cli. Next: usb-backup-cli keys init, enroll, install."
