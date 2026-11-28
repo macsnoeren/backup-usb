@@ -111,7 +111,7 @@ func (a *Attendant) Next(e Event, v View, visible bool) Attention {
 	att := AttentionNone
 	switch e.Event {
 	case "state":
-		if v.State == StateBusy || v.State == StateVerifying {
+		if v.State.Running() {
 			if !a.raised {
 				att = AttentionShow
 			}

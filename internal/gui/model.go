@@ -38,6 +38,7 @@ const (
 	StateUnknownDisk State = "unknownDisk"
 	StateBusy        State = "busy"
 	StateVerifying   State = "verifying"
+	StateCopying     State = "copying"
 	StateDone        State = "done"
 	StateDoneWarning State = "doneWarning"
 	StateFailed      State = "failed"
@@ -45,6 +46,12 @@ const (
 	StateSkipped     State = "skipped"
 	StateOtherBackup State = "otherBackup"
 )
+
+// Running reports whether a backup runs in this state: checking it and
+// making the copy count too. The settings and closing wait for it.
+func (s State) Running() bool {
+	return s == StateBusy || s == StateVerifying || s == StateCopying
+}
 
 // Button is the one action button.
 type Button string
@@ -135,6 +142,17 @@ func (m *Model) footer() string {
 			parts = append(parts, m.P.T("gui.footerDisk", d.Name, d.Folders, free, last, d.Health))
 		}
 	}
+	if c := m.status.Copy; c != nil {
+		if !c.Available {
+			parts = append(parts, m.P.T("gui.footerCopyMissing", c.Path))
+		} else {
+			last := m.P.T("status.never")
+			if c.LastCopy != nil {
+				last = c.LastCopy.Local().Format("2006-01-02 15:04")
+			}
+			parts = append(parts, m.P.T("gui.footerCopy", c.Path, c.Folders, last, app.HumanBytes(c.FreeBytes)))
+		}
+	}
 	return strings.Join(parts, "\n")
 }
 
@@ -185,13 +203,20 @@ func (m *Model) Apply(e Event) View {
 			v.State, v.Color, v.Headline = StateVerifying, Neutral, m.P.T("gui.verifying")
 			v.Detail = m.P.T("gui.busySource", e.Tag, e.Index, e.Count)
 			v.Progress = 100
+		case "copying":
+			// The backup on the disk is good; Cancel only stops the copy.
+			v.State, v.Color, v.Button = StateCopying, Neutral, ButtonCancel
+			v.Headline = m.P.T("gui.copying")
+			v.Detail = m.P.T("gui.copyFolder", e.Index, e.Count)
+			v.Progress = 0
+			m.started = m.Now()
 		case "ejecting":
 			v.State, v.Color, v.Headline = StateVerifying, Neutral, m.P.T("gui.ejecting", e.Disk)
 		default:
 			return m.view
 		}
 	case "progress":
-		if m.view.State != StateBusy {
+		if m.view.State != StateBusy && m.view.State != StateCopying {
 			return m.view
 		}
 		v = m.view
@@ -274,6 +299,15 @@ func (m *Model) result(e Event) View {
 			v.Headline, v.Color = m.P.T("gui.doneNotEjected", rep.Disk), Orange
 		case (k == "msg.ejected" || k == "msg.ejectFailed") && i < len(rep.Messages):
 			v.Detail = rep.Messages[i]
+		}
+	}
+	// A problem with the copy: the backup on the disk is good.
+	for i, k := range rep.MessageKeys {
+		if (k == "msg.copyFailed" || k == "msg.copyNotEncrypted" || k == "msg.copyLater") && i < len(rep.Messages) {
+			v.Detail = rep.Messages[i]
+			if k != "msg.copyLater" && skipped == 0 {
+				v.Headline = m.P.T("gui.doneNoCopy")
+			}
 		}
 	}
 	if v.Detail == "" && len(rep.Next) > 0 {

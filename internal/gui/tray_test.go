@@ -271,7 +271,7 @@ func TestStale(t *testing.T) {
 		}
 	}
 	// Problems stay until someone saw them; a backup is never disturbed.
-	for _, s := range []State{StateFailed, StateDoneWarning, StateNeedsUpdate, StateBusy, StateVerifying} {
+	for _, s := range []State{StateFailed, StateDoneWarning, StateNeedsUpdate, StateBusy, StateVerifying, StateCopying} {
 		if Stale(View{State: s}, 100*time.Hour) {
 			t.Error(s)
 		}

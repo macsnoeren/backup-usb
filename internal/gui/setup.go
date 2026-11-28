@@ -31,6 +31,7 @@ import (
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/config"
 	"github.com/macsnoeren/backup-usb/internal/msg"
+	"github.com/macsnoeren/backup-usb/internal/vault"
 	"github.com/macsnoeren/backup-usb/internal/week"
 )
 
@@ -203,4 +204,41 @@ func ScheduleArgs(i int, current week.Schedule) []string {
 		return nil
 	}
 	return []string{"config", "set", "schedule", string(all[i])}
+}
+
+// CopyPathArgs returns the command that sets the copy folder; an empty dir
+// turns the copy off.
+func CopyPathArgs(dir string) []string { return []string{"config", "set", "copyPath", dir} }
+
+// SourceArgs returns the flag that makes list, restore and verify read the
+// copy folder instead of the disks.
+func SourceArgs(fromCopy bool) []string {
+	if fromCopy {
+		return []string{"--from-copy"}
+	}
+	return nil
+}
+
+// RewrapCalls returns the commands behind "Update disk now": the copy folder
+// first when it still waits for a key change (it needs no disk), then the
+// connected disk unless only the copy was waiting.
+func RewrapCalls(keys []vault.Key) [][]string {
+	copyWaits, diskWaits := false, false
+	for _, k := range keys {
+		for _, d := range k.PendingDisks {
+			if strings.EqualFold(d, app.CopySourceName) {
+				copyWaits = true
+			} else {
+				diskWaits = true
+			}
+		}
+	}
+	disk := []string{"keys", "rewrap", "--keep-old", "--json"}
+	switch {
+	case copyWaits && !diskWaits:
+		return [][]string{{"keys", "rewrap", "--from-copy", "--keep-old", "--json"}}
+	case copyWaits:
+		return [][]string{{"keys", "rewrap", "--from-copy", "--keep-old", "--json"}, disk}
+	}
+	return [][]string{disk}
 }

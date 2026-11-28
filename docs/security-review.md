@@ -224,3 +224,14 @@ The window and the icon were only compiled, not run on Windows; see `handmatige-
 | 4 | "copy" stays on the pending list for good when copyPath is cleared or the folder is lost. | low (fails safe) | Under "Open punten" in `docs/tasks.md`. |
 | 5 | Only the folders in `keys.json` of the copy are re-wrapped. | checked | The same folders that restore and verify read. |
 | 6 | The refactor of `RewrapDisk`, paths, crafted files in the copy, secrets, errors. | checked | Behaviour of a disk unchanged; everything through `os.Root`; files that do not open keep "copy" pending; no key material in logs or JSON. |
+
+## T15.7: the window and the copy (self-review)
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| 1 | The folder from the folder picker goes to `config set copyPath` as one argument of the CLI (no shell); the CLI checks and signs it as for the command line. | checked | — |
+| 2 | While the copy is made, the settings and Exit must stay closed, as during a backup (Exit could otherwise stop the run). | medium | "Making the copy" counts as running for the gear, the menu and the icon. Test. |
+| 3 | Cancel during the copy: only the copy stops; the disk is still ejected. | checked | Test in the CLI (T15.3). |
+| 4 | Restore and verify with *Local copy* add only `--from-copy`; "Update disk now" adds only `--from-copy` and `--remove-old`. No password goes elsewhere than before. | checked | — |
+
+The window was compiled for Windows amd64 and arm64, not run; see `handmatige-tests.md`.

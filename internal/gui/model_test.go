@@ -152,3 +152,66 @@ func TestSessionTimeout(t *testing.T) {
 		}
 	}
 }
+
+func TestCopyStates(t *testing.T) {
+	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+	m := NewModel(msg.EN, func() time.Time { return now })
+	v := play(m, `{"event":"state","state":"backup","tag":"Data","index":1,"count":1}`, `{"event":"state","state":"verifying","tag":"Data","index":1,"count":1}`, `{"event":"state","state":"copying","disk":"BACKUP1","index":1,"count":2}`)
+	if v.State != StateCopying || v.Headline != "Making the copy, do not remove the disk" || v.Button != ButtonCancel || v.Progress != 0 || v.Color != Neutral {
+		t.Fatalf("copying %+v", v)
+	}
+	v = play(m, `{"event":"progress","pct":50,"done":50,"total":100}`)
+	if v.State != StateCopying || v.Progress != 50 || v.Detail == "" {
+		t.Fatalf("copy progress %+v", v)
+	}
+
+	// The backup is good, the copy failed: orange, with the reason.
+	rep, _ := json.Marshal(app.RunReport{Status: "warning", Disk: "BACKUP1",
+		Copy:     &app.CopyReport{Path: `D:\Copy`, Status: "failed", Error: "not enough space"},
+		Messages: []string{"No copy made: not enough space. The backup on the disk is fine."}, MessageKeys: []string{"msg.copyFailed"}})
+	v = play(m, `{"event":"result","code":1,"report":`+string(rep)+`}`)
+	if v.State != StateDoneWarning || v.Color != Orange || v.Headline != "Backup made, but no copy in the copy folder" || v.Detail != "No copy made: not enough space. The backup on the disk is fine." {
+		t.Fatalf("copy failed %+v", v)
+	}
+	// Not encrypted: the same, with its own reason.
+	rep, _ = json.Marshal(app.RunReport{Status: "warning", Copy: &app.CopyReport{Status: "skipped"}, Messages: []string{"Warning: not encrypted"}, MessageKeys: []string{"msg.copyNotEncrypted"}})
+	if v = play(m, `{"event":"result","code":1,"report":`+string(rep)+`}`); v.Headline != "Backup made, but no copy in the copy folder" || v.Detail != "Warning: not encrypted" {
+		t.Fatalf("not encrypted %+v", v)
+	}
+	// A good copy changes nothing on the screen.
+	rep, _ = json.Marshal(app.RunReport{Status: "ok", Copy: &app.CopyReport{Status: "ok", Copied: []string{"2026/47"}}})
+	if v = play(m, `{"event":"result","code":0,"report":`+string(rep)+`}`); v.State != StateDone {
+		t.Fatalf("copy ok %+v", v)
+	}
+}
+
+func TestFooterShowsCopy(t *testing.T) {
+	m := NewModel(msg.EN, time.Now)
+	last := time.Date(2026, 11, 18, 10, 0, 0, 0, time.Local)
+	m.SetStatus(&app.StatusReport{Copy: &app.CopyStatus{Path: `D:\Copy`, Available: true, Folders: 3, LastCopy: &last, FreeBytes: 5 << 30}})
+	if got := m.View().Footer; got != `Copy in D:\Copy: 3 backups, last copy 2026-11-18 10:00, 5.0 GiB free` {
+		t.Fatalf("footer %q", got)
+	}
+	m.SetStatus(&app.StatusReport{Copy: &app.CopyStatus{Path: `E:\Copy`, Problem: "the copy folder E:\\Copy is not available"}})
+	if got := m.View().Footer; got != `Copy in E:\Copy: not available` {
+		t.Fatalf("footer %q", got)
+	}
+}
+
+func TestRunning(t *testing.T) {
+	for _, s := range []State{StateBusy, StateVerifying, StateCopying} {
+		if !s.Running() {
+			t.Error(s)
+		}
+	}
+	for _, s := range []State{StateDone, StateDoneWarning, StateFailed, StateNoDisk, StateChecking} {
+		if s.Running() {
+			t.Error(s)
+		}
+	}
+	// A window that was hidden comes forward for the copy too.
+	a := &Attendant{Inserted: true}
+	if got := a.Next(Event{Event: "state", State: "copying"}, View{State: StateCopying}, false); got != AttentionShow {
+		t.Fatalf("copying: %v", got)
+	}
+}

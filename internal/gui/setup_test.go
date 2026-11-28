@@ -29,6 +29,7 @@ import (
 
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/msg"
+	"github.com/macsnoeren/backup-usb/internal/vault"
 	"github.com/macsnoeren/backup-usb/internal/week"
 )
 
@@ -282,4 +283,45 @@ func indexOf(list []week.Schedule, s week.Schedule) int {
 		}
 	}
 	return -1
+}
+
+func TestCopyArgs(t *testing.T) {
+	if got := strings.Join(CopyPathArgs(`D:\USB Backup copy`), "|"); got != `config|set|copyPath|D:\USB Backup copy` {
+		t.Fatal(got)
+	}
+	if got := CopyPathArgs(""); len(got) != 4 || got[3] != "" {
+		t.Fatalf("off: %q", got)
+	}
+	if SourceArgs(false) != nil || strings.Join(SourceArgs(true), " ") != "--from-copy" {
+		t.Fatal("source args")
+	}
+}
+
+func TestRewrapCalls(t *testing.T) {
+	join := func(calls [][]string) string {
+		var out []string
+		for _, c := range calls {
+			out = append(out, strings.Join(c, " "))
+		}
+		return strings.Join(out, "; ")
+	}
+	disk := "keys rewrap --keep-old --json"
+	cp := "keys rewrap --from-copy --keep-old --json"
+	for _, tc := range []struct {
+		pending [][]string
+		want    string
+	}{
+		{nil, disk},
+		{[][]string{{"BACKUP1"}}, disk},
+		{[][]string{{"copy"}}, cp},
+		{[][]string{{"BACKUP1", "copy"}, {"BACKUP2"}}, cp + "; " + disk},
+	} {
+		var keys []vault.Key
+		for _, p := range tc.pending {
+			keys = append(keys, vault.Key{PendingDisks: p})
+		}
+		if got := join(RewrapCalls(keys)); got != tc.want {
+			t.Errorf("%v: %s", tc.pending, got)
+		}
+	}
 }

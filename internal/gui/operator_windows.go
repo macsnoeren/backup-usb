@@ -36,6 +36,7 @@ import (
 	"github.com/macsnoeren/backup-usb/internal/config"
 	"github.com/macsnoeren/backup-usb/internal/password"
 	"github.com/macsnoeren/backup-usb/internal/secmem"
+	"github.com/macsnoeren/backup-usb/internal/vault"
 	"github.com/macsnoeren/backup-usb/internal/week"
 )
 
@@ -249,7 +250,7 @@ func (o *operator) loadConfig() *config.Config {
 }
 
 func (o *operator) general(parent ui.Parent) {
-	m := newModal(parent, o.t("gui.tab.general"), 640, 567)
+	m := newModal(parent, o.t("gui.tab.general"), 640, 600)
 	srcList := listView(m, 10, 10, 620, 130, o.t("gui.tag"), o.t("gui.path"), o.t("gui.exclude"))
 	add := button(m, o.t("gui.addSource"), 10, 148, 140)
 	remove := button(m, o.t("gui.removeSource"), 160, 148, 100)
@@ -266,6 +267,9 @@ func (o *operator) general(parent ui.Parent) {
 	usb := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.usbTrigger")).Position(ui.Dpi(10, 482)).Size(ui.Dpi(620, 20)))
 	tray := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.trayIcon")).Position(ui.Dpi(10, 508)).Size(ui.Dpi(620, 20)))
 	login := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.startAtLogin")).Position(ui.Dpi(10, 534)).Size(ui.Dpi(620, 20)))
+	pickCopy := button(m, o.t("gui.copyPick"), 10, 562, 200)
+	copyOff := button(m, o.t("gui.copyOff"), 220, 562, 120)
+	copyNow := label(m, "", 350, 566, 280, 20)
 	fillStart := func() {
 		st := o.main.cli.starts(context.Background())
 		usb.SetCheck(st.USB)
@@ -275,6 +279,12 @@ func (o *operator) general(parent ui.Parent) {
 	fill := func() {
 		cfg := o.loadConfig()
 		tray.SetCheck(cfg.TrayIcon)
+		if cfg.CopyPath == "" {
+			_ = copyNow.Hwnd().SetWindowText(o.t("gui.copyNone"))
+		} else {
+			_ = copyNow.Hwnd().SetWindowText(cfg.CopyPath)
+		}
+		copyOff.Hwnd().EnableWindow(cfg.CopyPath != "")
 		srcList.DeleteAllItems()
 		for _, s := range cfg.Sources {
 			srcList.AddItem(s.Tag, s.Path, strings.Join(s.Exclude, ", "))
@@ -338,6 +348,28 @@ func (o *operator) general(parent ui.Parent) {
 		}
 		fill()
 		fillStart()
+	})
+	setCopy := func(dir string) {
+		ev := o.call(CopyPathArgs(dir)...)
+		switch {
+		case ev.Event == "error":
+			o.report(m, ev, "")
+		case ev.Code == 1: // saved, but without encryption there is no copy
+			_, _ = m.Hwnd().MessageBox(o.t("msg.copyNotEncrypted"), o.t("gui.title"), co.MB_ICONWARNING)
+		default:
+			_, _ = m.Hwnd().MessageBox(o.t("gui.saved"), o.t("gui.title"), co.MB_ICONINFORMATION)
+		}
+		fill()
+	}
+	pickCopy.On().BnClicked(func() {
+		if dir := pickFolder(uintptr(m.Hwnd()), o.t("gui.copyPick")); dir != "" {
+			setCopy(dir)
+		}
+	})
+	copyOff.On().BnClicked(func() {
+		if id, _ := m.Hwnd().MessageBox(o.t("gui.copyOffAsk"), o.t("gui.title"), co.MB_YESNO|co.MB_ICONQUESTION); id == co.ID_YES {
+			setCopy("")
+		}
 	})
 	login.On().BnClicked(func() {
 		cmd := "uninstall"
@@ -541,18 +573,30 @@ func (o *operator) keys(parent ui.Parent) {
 		o.report(m, ev, ev.Text())
 	})
 	update.On().BnClicked(func() {
-		ev := o.call("keys", "rewrap", "--keep-old", "--json")
-		if !o.report(m, ev, "") {
-			return
+		// The copy folder needs no disk; it comes first when it waits.
+		var keys []vault.Key
+		if ev := o.call("keys", "status", "--json"); ev.Event != "error" {
+			_ = json.Unmarshal(ev.Report, &keys)
 		}
-		var r app.RewrapReport
-		_ = json.Unmarshal([]byte(ev.Text()), &r)
-		for _, id := range r.OldKeysFree {
-			if ans, _ := m.Hwnd().MessageBox(o.t("keys.oldFree", id), o.t("gui.title"), co.MB_YESNO|co.MB_ICONQUESTION); ans == co.ID_YES {
-				o.report(m, o.call("keys", "rewrap", "--remove-old"), o.t("keys.oldRemoved", id))
+		var done []string
+		for _, args := range RewrapCalls(keys) {
+			ev := o.call(args...)
+			if !o.report(m, ev, "") {
+				break
 			}
+			var r app.RewrapReport
+			_ = json.Unmarshal([]byte(ev.Text()), &r)
+			for _, id := range r.OldKeysFree {
+				if ans, _ := m.Hwnd().MessageBox(o.t("keys.oldFree", id), o.t("gui.title"), co.MB_YESNO|co.MB_ICONQUESTION); ans == co.ID_YES {
+					remove := append([]string{"keys", "rewrap", "--remove-old"}, SourceArgs(r.Disk == app.CopySourceName)...)
+					o.report(m, o.call(remove...), o.t("keys.oldRemoved", id))
+				}
+			}
+			done = append(done, o.t("keys.rewrapped", r.Disk, r.Rewrapped, r.Current))
 		}
-		_, _ = m.Hwnd().MessageBox(o.t("keys.rewrapped", r.Disk, r.Rewrapped, r.Current), o.t("gui.title"), co.MB_ICONINFORMATION)
+		if len(done) > 0 {
+			_, _ = m.Hwnd().MessageBox(strings.Join(done, "\n"), o.t("gui.title"), co.MB_ICONINFORMATION)
+		}
 	})
 	m.ShowModal()
 }
@@ -560,9 +604,11 @@ func (o *operator) keys(parent ui.Parent) {
 // --- Browse and restore (T11.10) ---
 
 func (o *operator) restore(parent ui.Parent) {
-	m := newModal(parent, o.t("gui.tab.restore"), 860, 480)
-	o.watchTimeout(m)
-	periods := listView(m, 10, 10, 260, 410, o.t("gui.periods"), o.t("gui.tag"), "disk")
+	m := newModal(parent, o.t("gui.tab.restore"), 860, 505)
+	source := combo(m, 10, 10, 260, 0, o.t("gui.sourceDisk"), o.t("gui.sourceCopy"))
+	o.watchTimeout(m, source)
+	periods := listView(m, 10, 40, 260, 380, o.t("gui.periods"), o.t("gui.tag"), "disk")
+	note := label(m, "", 10, 470, 840, 30)
 	search := edit(m, "", 280, 10, 380, false)
 	find := button(m, o.t("gui.search"), 670, 8, 90)
 	up := button(m, o.t("gui.up"), 770, 8, 80)
@@ -573,11 +619,12 @@ func (o *operator) restore(parent ui.Parent) {
 	bg := button(m, o.t("gui.testBreakglass"), 10, 430, 260)
 	var cur struct{ week, tag, path string }
 	var entries []app.ListEntry
+	fromCopy := func() []string { return SourceArgs(source.SelectedIndex() == 1) }
 	showFiles := func(args ...string) {
 		if cur.tag == "" {
 			return
 		}
-		ev := o.call(append([]string{"list", "--week", cur.week, "--tag", cur.tag}, args...)...)
+		ev := o.call(append(append([]string{"list", "--week", cur.week, "--tag", cur.tag}, fromCopy()...), args...)...)
 		if !o.report(m, ev, "") {
 			return
 		}
@@ -597,9 +644,21 @@ func (o *operator) restore(parent ui.Parent) {
 			files.AddItem(name, app.HumanBytes(e.Size), mod)
 		}
 	}
-	m.On().WmCreate(func(_ ui.WmCreate) int {
-		_ = m.Hwnd().SetTimer(timerOperator, 5000)
-		ev := o.plain("list")
+	loadPeriods := func() {
+		periods.DeleteAllItems()
+		files.DeleteAllItems()
+		entries, cur.week, cur.tag, cur.path = nil, "", "", ""
+		_ = note.Hwnd().SetWindowText("")
+		if len(fromCopy()) > 0 {
+			// OneDrive "files on demand": what is only online is
+			// downloaded first.
+			_ = note.Hwnd().SetWindowText(o.t("gui.copySlow"))
+		}
+		ev := o.plain(append([]string{"list"}, fromCopy()...)...)
+		if ev.Event == "error" {
+			_ = note.Hwnd().SetWindowText(ev.Message)
+			return
+		}
 		var res app.ListResult
 		_ = json.Unmarshal(ev.Report, &res)
 		sort.Slice(res.Periods, func(i, j int) bool { return res.Periods[i].Period > res.Periods[j].Period })
@@ -608,7 +667,16 @@ func (o *operator) restore(parent ui.Parent) {
 				periods.AddItem(p.Period, t, p.Disk)
 			}
 		}
+	}
+	m.On().WmCreate(func(_ ui.WmCreate) int {
+		showDropDowns(source)
+		_ = m.Hwnd().SetTimer(timerOperator, 5000)
+		loadPeriods()
 		return 0
+	})
+	source.On().CbnSelChange(func() {
+		o.session.Touch()
+		loadPeriods()
 	})
 	periods.On().LvnItemActivate(func(_ *winNMITEMACTIVATE) {
 		items := periods.SelectedItems()
@@ -653,7 +721,7 @@ func (o *operator) restore(parent ui.Parent) {
 		if !ok {
 			return
 		}
-		args := []string{"restore", "--week", cur.week, "--tag", cur.tag}
+		args := append([]string{"restore", "--week", cur.week, "--tag", cur.tag}, fromCopy()...)
 		for _, f := range sel {
 			args = append(args, "--file", f)
 		}
@@ -679,7 +747,7 @@ func (o *operator) restore(parent ui.Parent) {
 		if file == "" {
 			return
 		}
-		ev := o.plain("verify", "--identity", file)
+		ev := o.plain(append([]string{"verify", "--identity", file}, fromCopy()...)...)
 		o.report(m, ev, o.t("gui.breakglassOK"))
 	})
 	m.ShowModal()

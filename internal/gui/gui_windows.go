@@ -506,7 +506,7 @@ func (m *mainWindow) render(v View) {
 	if m.tray != nil {
 		m.tray.setTip(TrayTip(m.p, v))
 	}
-	idle := v.State != StateBusy && v.State != StateVerifying && !m.settingsOpen
+	idle := !v.State.Running() && !m.settingsOpen
 	m.gear.Hwnd().EnableWindow(idle)
 	if m.menu != 0 {
 		_ = m.menu.EnableMenuItemByCmd(idle, cmdSettings, cmdExit)
