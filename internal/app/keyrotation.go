@@ -34,6 +34,7 @@ import (
 	"github.com/macsnoeren/backup-usb/internal/config"
 	"github.com/macsnoeren/backup-usb/internal/crypt"
 	"github.com/macsnoeren/backup-usb/internal/fsx"
+	"github.com/macsnoeren/backup-usb/internal/rotate"
 	"github.com/macsnoeren/backup-usb/internal/secmem"
 	"github.com/macsnoeren/backup-usb/internal/sign"
 	"github.com/macsnoeren/backup-usb/internal/vault"
@@ -70,6 +71,16 @@ func RotateKeys(deps *Deps, cfg *config.Config, v *vault.Vault, vaultPath string
 	pending := []string{}
 	for _, d := range reg.Disks {
 		pending = append(pending, d.Name)
+	}
+	// The copy folder holds the same backups. A disk that is called "copy"
+	// (registered before that name was refused) would be mixed up with it.
+	if cfg.CopyPath != "" {
+		for _, d := range reg.Disks {
+			if strings.EqualFold(d.Name, CopySourceName) {
+				return nil, Errorf(KindUsage, nil, "err.diskNamedCopy", d.Name)
+			}
+		}
+		pending = append(pending, CopySourceName)
 	}
 	idBuf, rcp, err := generateIdentity()
 	if err != nil {
@@ -126,25 +137,11 @@ type RewrapReport struct {
 // holds the single-instance lock and opened the vault after taking it, so
 // no other key change can be overwritten by this one.
 func RewrapDisk(ctx context.Context, deps *Deps, cfg *config.Config, target string, v *vault.Vault, vaultPath string, pw *secmem.Buffer, forceFull bool) (*RewrapReport, error) {
-	enc, err := encryptionFor(deps.ConfigDir, cfg)
+	ks, err := prepareRewrap(deps, cfg, v)
 	if err != nil {
 		return nil, err
 	}
-	if enc == nil {
-		return nil, Errorf(KindUsage, nil, "err.noRecipients", cfg.RecipientsPath(deps.ConfigDir))
-	}
-	active := v.Active()
-	check, err := v.Identity(active.ID)
-	if err != nil {
-		return nil, Errorf(KindDecrypt, err, "err.vaultDamaged")
-	}
-	if !strings.EqualFold(enc.Operational, active.Recipient) {
-		return nil, Errorf(KindDecrypt, errors.New("recipients file and vault disagree on the active key"), "err.otherVault")
-	}
-	oldIDs, err := v.Identities()
-	if err != nil {
-		return nil, Errorf(KindDecrypt, err, "err.vaultDamaged")
-	}
+	oldIDs, enc, check := ks.old, ks.enc, ks.check
 	disks, err := connectedDisks(ctx, deps, cfg, target)
 	if err != nil {
 		return nil, err
@@ -170,17 +167,120 @@ func RewrapDisk(ctx context.Context, deps *Deps, cfg *config.Config, target stri
 			return rep, err
 		}
 	}
+	if err := donePending(v, c.Reg.Name, rep, vaultPath, pw); err != nil {
+		return rep, err
+	}
+	deps.Log.Info("disk re-wrapped", "disk", c.Reg.Name, "files", rep.Rewrapped, "full", full)
+	return rep, nil
+}
+
+// donePending takes name off the pending lists in the vault and notes the
+// retired keys that nothing needs any more.
+func donePending(v *vault.Vault, name string, rep *RewrapReport, vaultPath string, pw *secmem.Buffer) error {
 	for i := range v.Meta.Keys {
 		k := &v.Meta.Keys[i]
-		k.PendingDisks = removeFold(k.PendingDisks, c.Reg.Name)
+		k.PendingDisks = removeFold(k.PendingDisks, name)
 		if k.Status == vault.StatusRetired && len(k.PendingDisks) == 0 {
 			rep.OldKeysFree = append(rep.OldKeysFree, k.ID)
 		}
 	}
 	if err := v.Save(vaultPath, pw); err != nil {
-		return rep, SettingsError(vaultPath, err)
+		return SettingsError(vaultPath, err)
 	}
-	deps.Log.Info("disk re-wrapped", "disk", c.Reg.Name, "files", rep.Rewrapped, "full", full)
+	return nil
+}
+
+// rewrapKeys are the keys of one re-wrap.
+type rewrapKeys struct {
+	old   []age.Identity
+	enc   *encryption
+	check age.Identity
+	full  bool
+}
+
+// prepareRewrap checks the recipients file against the vault and returns
+// the keys for a re-wrap.
+func prepareRewrap(deps *Deps, cfg *config.Config, v *vault.Vault) (*rewrapKeys, error) {
+	enc, err := encryptionFor(deps.ConfigDir, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if enc == nil {
+		return nil, Errorf(KindUsage, nil, "err.noRecipients", cfg.RecipientsPath(deps.ConfigDir))
+	}
+	active := v.Active()
+	check, err := v.Identity(active.ID)
+	if err != nil {
+		return nil, Errorf(KindDecrypt, err, "err.vaultDamaged")
+	}
+	if !strings.EqualFold(enc.Operational, active.Recipient) {
+		return nil, Errorf(KindDecrypt, errors.New("recipients file and vault disagree on the active key"), "err.otherVault")
+	}
+	oldIDs, err := v.Identities()
+	if err != nil {
+		return nil, Errorf(KindDecrypt, err, "err.vaultDamaged")
+	}
+	return &rewrapKeys{old: oldIDs, enc: enc, check: check}, nil
+}
+
+// RewrapCopy re-wraps (or with full re-encrypts) the encrypted files in the
+// copy folder, like RewrapDisk does on a disk, and takes "copy" off the
+// pending lists in the vault. The caller holds the lock and opened the
+// vault after taking it.
+func RewrapCopy(ctx context.Context, deps *Deps, cfg *config.Config, v *vault.Vault, vaultPath string, pw *secmem.Buffer, forceFull bool) (*RewrapReport, error) {
+	ks, err := prepareRewrap(deps, cfg, v)
+	if err != nil {
+		return nil, err
+	}
+	ks.full = forceFull
+	for _, k := range v.Meta.Keys {
+		if k.FullRewrap && containsFold(k.PendingDisks, CopySourceName) {
+			ks.full = true
+		}
+	}
+	if cfg.CopyPath == "" {
+		return nil, Errorf(KindUsage, nil, "err.noCopyPath")
+	}
+	// Writing in the copy folder: the same checks of the place as for a
+	// copy. Only the folders in keys.json of the copy are re-wrapped, the
+	// same ones that restore and verify read.
+	t, err := openCopy(ctx, deps, cfg, nil, false)
+	if err != nil {
+		// For a copy after a backup these are warnings; here nothing was
+		// updated.
+		var e *Error
+		if errors.As(err, &e) && e.Kind == KindWarning {
+			e.Kind = KindDiskCheck
+		}
+		return nil, err
+	}
+	defer t.close()
+	if t.root == nil {
+		return nil, Errorf(KindNoDisk, nil, "err.copyMissing", cfg.CopyPath)
+	}
+	if t.fresh {
+		return nil, Errorf(KindVerify, nil, "err.notACopy", cfg.CopyPath)
+	}
+	folders, err := copyFolders(t.root, t.state, cfg)
+	if err != nil {
+		return nil, Errorf(KindIO, err, "err.read")
+	}
+	rep := &RewrapReport{Disk: CopySourceName, Full: ks.full, Folders: []string{}, OldKeysFree: []string{}}
+	err = rewrapIn(ctx, deps, t.root, folders, rep, ks, func(rel string) {
+		f := t.state.Folders[rel]
+		f.Keys = ks.enc.Fingerprints()
+		t.state.Folders[rel] = f
+	})
+	if serr := t.save(ctx, deps); err == nil && serr != nil {
+		err = Errorf(KindIO, serr, "err.write")
+	}
+	if err != nil {
+		return rep, err
+	}
+	if err := donePending(v, CopySourceName, rep, vaultPath, pw); err != nil {
+		return rep, err
+	}
+	deps.Log.Info("copy re-wrapped", "path", cfg.CopyPath, "files", rep.Rewrapped, "full", ks.full)
 	return rep, nil
 }
 
@@ -193,6 +293,24 @@ func rewrapFolders(ctx context.Context, deps *Deps, cfg *config.Config, root *os
 	if err != nil {
 		return Errorf(KindIO, err, "err.read")
 	}
+	ks := &rewrapKeys{old: oldIDs, enc: enc, check: check, full: full}
+	if err := rewrapIn(ctx, deps, root, folders, rep, ks, func(rel string) {
+		rec := state.Folders[rel]
+		rec.Keys = enc.Fingerprints()
+		state.Folders[rel] = rec
+	}); err != nil {
+		return err
+	}
+	if err := state.Write(root); err != nil {
+		return Errorf(KindIO, err, "err.write")
+	}
+	return nil
+}
+
+// rewrapIn re-wraps the encrypted files of the folders; done is called for
+// every folder that holds encrypted files afterwards.
+func rewrapIn(ctx context.Context, deps *Deps, root *os.Root, folders []rotate.Folder, rep *RewrapReport, ks *rewrapKeys, done func(rel string)) error {
+	oldIDs, enc, check, full := ks.old, ks.enc, ks.check, ks.full
 	for _, f := range folders {
 		names, err := ageFilesIn(root, f.Rel)
 		if err != nil {
@@ -245,16 +363,11 @@ func rewrapFolders(ctx context.Context, deps *Deps, cfg *config.Config, root *os
 			changed = true
 		}
 		if changed || len(names) > 0 {
-			rec := state.Folders[f.Rel]
-			rec.Keys = enc.Fingerprints()
-			state.Folders[f.Rel] = rec
+			done(f.Rel)
 			if changed {
 				rep.Folders = append(rep.Folders, f.Rel)
 			}
 		}
-	}
-	if err := state.Write(root); err != nil {
-		return Errorf(KindIO, err, "err.write")
 	}
 	return nil
 }

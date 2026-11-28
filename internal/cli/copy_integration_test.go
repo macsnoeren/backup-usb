@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/macsnoeren/backup-usb/internal/app"
+	"github.com/macsnoeren/backup-usb/internal/crypt"
 	"github.com/macsnoeren/backup-usb/internal/testutil"
 	"github.com/macsnoeren/backup-usb/internal/week"
 )
@@ -328,5 +329,161 @@ func TestCopyRotation(t *testing.T) {
 	after = app.CopyState{}
 	if err := json.Unmarshal(data, &after); err != nil || len(after.Folders) != 2 || len(rep.Copy.Removed) != 51 {
 		t.Fatalf("copyKeep 2: %d left, %d removed, %v", len(after.Folders), len(rep.Copy.Removed), err)
+	}
+}
+
+// After a key change the copy is one more place to update: the old key is
+// only free when the disks and the copy are done.
+func TestKeyRotationAndCopy(t *testing.T) {
+	w, copyDir := copyWorld(t)
+	w.set("copyPath", copyDir)
+	w.runAt(week47, 0)
+	k1 := w.identities("k1")
+
+	w.stdin = testPassword + "\n"
+	out, _ := w.mustRun(0, "keys", "rotate", "--password-stdin", "--vault", w.vaultPath())
+	if !strings.Contains(out, "BACKUP1, BACKUP2, copy") {
+		t.Fatal(out)
+	}
+	k2 := w.identities("k2")
+	if out, _ := w.mustRun(0, "status"); !strings.Contains(out, "keys rewrap --from-copy") {
+		t.Fatalf("status: %s", out)
+	}
+
+	// Both disks first: the old key is not free while the copy waits.
+	w.stdin = testPassword + "\n"
+	w.mustRun(0, "keys", "rewrap", "--password-stdin", "--vault", w.vaultPath())
+	w.addBack("BACKUP2")
+	w.disks.Remove("BACKUP1")
+	w.stdin = testPassword + "\n"
+	out, _ = w.mustRun(0, "keys", "rewrap", "--password-stdin", "--vault", w.vaultPath())
+	if strings.Contains(out, "k1") {
+		t.Fatalf("old key free before the copy: %s", out)
+	}
+	if keys := w.vaultKeys(); len(keys[0].PendingDisks) != 1 || keys[0].PendingDisks[0] != "copy" {
+		t.Fatalf("pending %+v", keys[0].PendingDisks)
+	}
+
+	// --from-copy and --target do not go together.
+	w.stdin = testPassword + "\n"
+	if code, _, _ := w.run("keys", "rewrap", "--from-copy", "--target", "BACKUP2", "--password-stdin", "--vault", w.vaultPath()); code != 64 {
+		t.Fatalf("both: %d", code)
+	}
+	// The copy: re-wrapped in place, no disk needed.
+	w.disks.Remove("BACKUP2")
+	w.stdin = testPassword + "\ny\n"
+	out, _ = w.mustRun(0, "keys", "rewrap", "--from-copy", "--password-stdin", "--vault", w.vaultPath())
+	if !strings.Contains(out, "copy: 4 files re-wrapped") || !strings.Contains(out, "Key k1 deleted") {
+		t.Fatal(out)
+	}
+	root, err := os.OpenRoot(copyDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for _, f := range []string{"2026/47/Data.zip.age", "2026/47/Data.index.age", "2026/47/Books.zip.age"} {
+		if crypt.OpensWith(root, f, k1) || !crypt.OpensWith(root, f, k2) {
+			t.Fatalf("%s not re-wrapped", f)
+		}
+	}
+	w.mustRun(0, "verify", "--from-copy", "--all")
+	w.mustRun(0, "verify", "--from-copy", "--all", "--identity", w.bgKey)
+	if out, _ := w.mustRun(0, "status"); strings.Contains(out, "keys rewrap --from-copy") {
+		t.Fatalf("copy still marked: %s", out)
+	}
+	to := t.TempDir()
+	w.mustRun(0, "restore", "--from-copy", "--tag", "Data", "--file", "notes/todo.txt", "--to", to, "--identity", w.bgKey)
+}
+
+// A disk that was re-wrapped brings its new files to the copy by itself.
+func TestCopyAfterRewrapOfDisk(t *testing.T) {
+	w, copyDir := copyWorld(t)
+	w.set("copyPath", copyDir)
+	w.runAt(week47, 0)
+	w.stdin = testPassword + "\n"
+	w.mustRun(0, "keys", "rotate", "--password-stdin", "--vault", w.vaultPath())
+	w.stdin = testPassword + "\n"
+	w.mustRun(0, "keys", "rewrap", "--password-stdin", "--vault", w.vaultPath())
+	rep := w.runAt(week49, 0)
+	if strings.Join(rep.Copy.Copied, " ") != "2026/49 2026/47" {
+		t.Fatalf("copy %+v", rep.Copy)
+	}
+	root, _ := os.OpenRoot(copyDir)
+	defer root.Close()
+	if !crypt.OpensWith(root, "2026/47/Data.zip.age", w.identities("k2")) {
+		t.Fatal("the copy of 2026/47 was not updated")
+	}
+}
+
+// "copy" stands for the copy folder after a key change: no disk gets that
+// name.
+func TestEnrollRefusesNameCopy(t *testing.T) {
+	w := newWorld(t)
+	w.keysInit()
+	for _, name := range []string{"copy", "COPY"} {
+		w.stdin = testPassword + "\n"
+		if code, _, errOut := w.run("enroll", w.disks.Disk("BACKUP1").Mount, "--name", name, "--password-stdin", "--vault", w.vaultPath()); code != 64 || !strings.Contains(errOut, "not a valid disk name") {
+			t.Fatalf("%s: %d %s", name, code, errOut)
+		}
+	}
+}
+
+// The copy re-wrapped first, then a backup to a disk that still has the old
+// key: the copy keeps its files for the new key, so the old key can go.
+func TestCopyRewrappedFirstKeepsNewKey(t *testing.T) {
+	w, copyDir := copyWorld(t)
+	w.set("copyPath", copyDir)
+	w.runAt(week47, 0)
+	w.stdin = testPassword + "\n"
+	w.mustRun(0, "keys", "rotate", "--password-stdin", "--vault", w.vaultPath())
+	w.stdin = testPassword + "\n"
+	w.mustRun(0, "keys", "rewrap", "--from-copy", "--keep-old", "--password-stdin", "--vault", w.vaultPath())
+	rep := w.runAt(week49, 0) // BACKUP1 still has 2026/47 for k1
+	if strings.Contains(strings.Join(rep.Copy.Copied, " "), "2026/47") {
+		t.Fatalf("old-key files copied over the re-wrapped copy: %+v", rep.Copy)
+	}
+	w.stdin = testPassword + "\n"
+	w.mustRun(0, "keys", "rewrap", "--keep-old", "--password-stdin", "--vault", w.vaultPath())
+	w.addBack("BACKUP2")
+	w.disks.Remove("BACKUP1")
+	w.stdin = testPassword + "\ny\n"
+	if out, _ := w.mustRun(0, "keys", "rewrap", "--password-stdin", "--vault", w.vaultPath()); !strings.Contains(out, "Key k1 deleted") {
+		t.Fatal(out)
+	}
+	root, _ := os.OpenRoot(copyDir)
+	defer root.Close()
+	k2 := w.identities("k2")
+	for _, f := range []string{"2026/47/Data.zip.age", "2026/49/Data.zip.age"} {
+		if !crypt.OpensWith(root, f, k2) {
+			t.Fatalf("%s in the copy does not open with the current key", f)
+		}
+	}
+}
+
+// A disk registered as "copy" before that name was refused: a key change
+// with a copy folder is refused until it has another name.
+func TestRotateRefusesDiskNamedCopy(t *testing.T) {
+	w := newWorldWith(t, "BACKUP1", "BACKUP2", "copy")
+	w.enrollUnsigned("BACKUP1", "copy")
+	w.keysInit()
+	w.set("copyPath", filepath.Join(t.TempDir(), "copies"))
+	w.stdin = testPassword + "\n"
+	if code, _, errOut := w.run("keys", "rotate", "--password-stdin", "--vault", w.vaultPath()); code != 64 || !strings.Contains(errOut, "stands for the copy folder") {
+		t.Fatalf("exit %d %s", code, errOut)
+	}
+	w.set("copyPath", "")
+	w.stdin = testPassword + "\n"
+	w.mustRun(0, "keys", "rotate", "--password-stdin", "--vault", w.vaultPath())
+}
+
+// keys rewrap --from-copy writes, so it checks the place like a copy does.
+func TestRewrapCopyChecksPlace(t *testing.T) {
+	w, _ := copyWorld(t)
+	w.runAt(week47, 0)
+	w.set("copyPath", filepath.Join(w.disks.Disk("BACKUP1").Mount, "copies"))
+	os.MkdirAll(filepath.Join(w.disks.Disk("BACKUP1").Mount, "copies"), 0o700)
+	w.stdin = testPassword + "\n"
+	if code, _, errOut := w.run("keys", "rewrap", "--from-copy", "--password-stdin", "--vault", w.vaultPath()); code != 10 || !strings.Contains(errOut, "backup disk") {
+		t.Fatalf("exit %d %s", code, errOut)
 	}
 }

@@ -301,11 +301,17 @@ old break-glass key.
 usb-backup-cli keys passwd                 # new vault password; backups unchanged
 usb-backup-cli keys rotate                 # new key (e.g. after a leaked password); new backups use it at once
 usb-backup-cli keys rewrap                 # per disk: re-wrap the old backups for the new key
+usb-backup-cli keys rewrap --from-copy     # the same for the copy in a local folder (copyPath)
 usb-backup-cli keys status                 # keys and the disks that still need re-wrapping
 ```
 
 `keys rotate --full` also re-encrypts with new file keys (slower), for the
 case that someone may have copied a backup with the old key.
+
+With a copy folder, `copy` is on the list of what still needs re-wrapping
+too; the old key can only be deleted when the disks and the copy are done.
+Folders that are still on a disk are also copied again after that disk was
+re-wrapped.
 
 ## 6. Settings
 

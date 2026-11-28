@@ -116,6 +116,7 @@ func (c *ctx) readYes() bool {
 func cmdKeysRewrap(c *ctx, args []string) error {
 	fs := c.newFlags("keys rewrap")
 	target := fs.String("target", "", "the `disk` to update")
+	fromCopy := fs.Bool("from-copy", false, "update the copy folder (copyPath) instead of a disk")
 	full := fs.Bool("full", false, "re-encrypt with a new file key instead of only re-wrapping")
 	removeOld := fs.Bool("remove-old", false, "delete retired keys no disk needs any more, without asking")
 	keepOld := fs.Bool("keep-old", false, "keep retired keys, do not ask")
@@ -128,6 +129,9 @@ func cmdKeysRewrap(c *ctx, args []string) error {
 	}
 	if err := noPositional(pos); err != nil {
 		return err
+	}
+	if *fromCopy && *target != "" {
+		return usageErr("use either --target or --from-copy")
 	}
 	cfg, err := c.loadConfig()
 	if err != nil {
@@ -147,7 +151,12 @@ func cmdKeysRewrap(c *ctx, args []string) error {
 	defer pw.Wipe()
 	ctx, cancel := c.context()
 	defer cancel()
-	rep, err := app.RewrapDisk(ctx, deps, cfg, *target, v, vp, pw, *full)
+	var rep *app.RewrapReport
+	if *fromCopy {
+		rep, err = app.RewrapCopy(ctx, deps, cfg, v, vp, pw, *full)
+	} else {
+		rep, err = app.RewrapDisk(ctx, deps, cfg, *target, v, vp, pw, *full)
+	}
 	if err != nil {
 		return err
 	}

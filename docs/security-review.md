@@ -213,3 +213,14 @@ The window and the icon were only compiled, not run on Windows; see `handmatige-
 | --- | --- | --- | --- |
 | 1 | The disk name of a folder comes from `keys.json` of the copy (untrusted, synced) and was printed by `list` and `restore`: control characters could reach the terminal. | low | Only a valid disk name is shown, otherwise "copy". Test. |
 | 2 | Reading the copy: `keys.json` must be the one of a copy; only folders in it that match a pattern; archives, indexes and restored names go through the same code as for a disk (hash files, `SafeRel`, `os.Root`, no overwriting). Nothing is written in the copy. | checked | `make security` OK. |
+
+## T15.6: key changes and the copy (reviewed by an agent that did not write the code)
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| 1 | Copy re-wrapped first, then a backup to a disk that still had the old key: the copy got the old-key files back, and the old key could then be deleted. | medium | Files for an old key never replace files for the current keys in the copy. Test in that order. |
+| 2 | A disk registered as "copy" before that name was refused would be mixed up with the copy folder on the pending list. | medium | A key change with a copy folder is refused until that disk has another name; new disks cannot get the name. Tests. |
+| 3 | `keys rewrap --from-copy` writes in the copy folder without the place checks of a copy. | low | The same checks (network, backup disk, source folders, a folder of a copy); refused with exit code 10. Test. |
+| 4 | "copy" stays on the pending list for good when copyPath is cleared or the folder is lost. | low (fails safe) | Under "Open punten" in `docs/tasks.md`. |
+| 5 | Only the folders in `keys.json` of the copy are re-wrapped. | checked | The same folders that restore and verify read. |
+| 6 | The refactor of `RewrapDisk`, paths, crafted files in the copy, secrets, errors. | checked | Behaviour of a disk unchanged; everything through `os.Root`; files that do not open keep "copy" pending; no key material in logs or JSON. |

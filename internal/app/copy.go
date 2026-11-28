@@ -531,6 +531,7 @@ func planCopy(deps *Deps, diskRoot *os.Root, state *DiskState, cfg *config.Confi
 		return folders[i].When.After(folders[j].When)
 	})
 	records := addPattern(append([]PatternRecord(nil), state.Patterns...), cfg.FolderPattern, cfg.Schedule)
+	keysNow := currentFingerprints(deps.ConfigDir, cfg)
 	count := len(t.state.Folders)
 	for _, f := range folders {
 		files, err := copyableFiles(diskRoot, f.Rel)
@@ -556,6 +557,13 @@ func planCopy(deps *Deps, diskRoot *os.Root, state *DiskState, cfg *config.Confi
 				deps.Log.Warn("folder in the copy is not replaced", "folder", f.Rel, "from", old.Disk, "disk", diskName)
 				continue
 			}
+			// After a key change the copy may be re-wrapped before the
+			// disk: files for an old key never replace files for the
+			// current keys, or the old key would be needed again.
+			if allCurrent(old.Keys, keysNow) && !allCurrent(rec.Keys, keysNow) {
+				deps.Log.Info("folder in the copy is newer than the disk (re-wrapped); not replaced", "folder", f.Rel, "disk", diskName)
+				continue
+			}
 		} else {
 			if f.Rel != current && cfg.CopyKeep > 0 && count >= cfg.CopyKeep {
 				continue
@@ -573,6 +581,20 @@ func planCopy(deps *Deps, diskRoot *os.Root, state *DiskState, cfg *config.Confi
 		items = append(items, it)
 	}
 	return items, currentSame, nil
+}
+
+// allCurrent reports whether keys is not empty and every key is in the
+// recipients file now.
+func allCurrent(keys []string, current map[string]bool) bool {
+	if len(keys) == 0 || len(current) == 0 {
+		return false
+	}
+	for _, k := range keys {
+		if !current[k] {
+			return false
+		}
+	}
+	return true
 }
 
 // matchingPattern returns the recorded pattern of the folder's schedule

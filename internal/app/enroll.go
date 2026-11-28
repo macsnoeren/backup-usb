@@ -84,7 +84,9 @@ func Enroll(ctx context.Context, deps *Deps, cfg *config.Config, o EnrollOptions
 	if o.Key == nil {
 		return nil, Errorf(KindUsage, nil, "err.needKeysInit")
 	}
-	if !disk.ValidName(o.Name) {
+	// "copy" stands for the copy folder in the list of disks to update
+	// after a key change.
+	if !disk.ValidName(o.Name) || strings.EqualFold(o.Name, CopySourceName) {
 		return nil, Errorf(KindUsage, nil, "err.diskName", o.Name)
 	}
 	reg, err := LoadRegistry(deps.ConfigDir, cfg)
