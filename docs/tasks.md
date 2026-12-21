@@ -156,6 +156,23 @@ Dit bestand hoort bij het ontwerp `DESIGN.md` (export van "USB Backup – ontwer
 - [x] **T15.10 Schermafbeeldingen** In een `fakes`-build met `USB_BACKUP_SCREENSHOTS=<map>` speelt de GUI elke toestand en elk instellingenvenster af met een nep-CLI en slaat PNG's op (`PrintWindow`); `make screenshots`; CI-job op `windows-latest` levert ze als artefact. *Klaar als:* bouwt voor Windows; test op Linux dat de lijst met afbeeldingen in de handleiding gelijk is aan wat de modus maakt; een CI-run levert de PNG's.
 - [x] **T15.11 Help in het programma** Knop **?** in het statusscherm en Help in het instellingenscherm openen `manual.html` naast de exe (`ShellExecute`), anders de handleiding op GitHub; `usb-backup-cli help` noemt de plek. *Klaar als:* test voor het kiezen van pad of URL; bouwt voor Windows.
 
+## Fase 16 – Automatische updates
+
+Het uitgewerkte plan met testcriteria staat in `dev-update-plan.md` (wortel van de repository); de besluiten van de eigenaar van 2026-12-21 staan daar in §5 en hieronder bij de open punten.
+
+- [x] **T16.0 Ontwerp bijwerken** Scope-regel met de uitzondering, sectie "Automatische updates", instellingen `updateCheck` en `updateRepo`, commando `update`, `SHA256SUMS.ed25519` bij Release. *Klaar als:* alleen documentatie; `make test` groen.
+- [ ] **T16.1 Versies vergelijken** `internal/update/version.go`: `Parse`, `Compare`, `IsRelease`. *Klaar als:* tabeltest slaagt.
+- [ ] **T16.2 Instellingen** `updateCheck` (standaard aan) en `updateRepo`; alleen `https://github.com/<eigenaar>/<repo>`; `APIURL`. *Klaar als:* tabeltests; CHANGELOG noemt dat oudere versies het bestand weigeren.
+- [ ] **T16.2b `webhookUrl` verwijderen** Veld blijft verborgen in de struct (`omitempty`, overgeslagen door `Keys()`), uit ontwerp, validatie en tests; later uit de struct. *Klaar als:* een oud bestand met de sleutel laadt nog; `Keys()` kent hem niet meer.
+- [ ] **T16.3 Releasegegevens lezen** `ParseRelease` met grenzen en hostcontrole; golden en fuzz. *Klaar als:* fuzz 30 s zonder panic.
+- [ ] **T16.4 `update check`** Client met time-out, omleidingsregels, ETag, toestandsbestand; `--auto`; `USB_BACKUP_FAKE_UPDATE_API` in `fakes`. *Klaar als:* integratietests met `httptest` en e2e slagen.
+- [ ] **T16.5 Handtekening op SHA256SUMS** Purpose `release`, `scripts/genreleasekey`, `scripts/signrelease`, `ParseSums`/`VerifySums`, `pubkeys.go`, GoReleaser en workflow. *Klaar als:* tests slagen; `goreleaser check` slaagt.
+- [ ] **T16.6 `update download`** Sums en handtekening eerst, setup naar `.part` met grens en hash, voortgang, opruimen. *Klaar als:* integratietests slagen.
+- [ ] **T16.7 Setup veilig starten (GUI)** Openen met `FILE_SHARE_READ`, hashen op de handle, `ShellExecuteExW`; `CanInstall`, `VerifyFile`. *Klaar als:* bouwt voor Windows; handmatige test.
+- [ ] **T16.8 GUI: banner en instellingen** `OfferUpdate`, strook met knoppen, timer, sectie Updates, `status-update`-schermafbeelding. *Klaar als:* tests; bouwt; schermafbeelding in de CI.
+- [ ] **T16.9 Linux, documentatie en afronding** Tekstuitvoer, `update verify`, man-page, README, handleiding, CHANGELOG, handmatige tests. *Klaar als:* alles groen; `make manual`.
+- [ ] **T16.10 Security-review fase 16** Aparte review over de diff met de checklist. *Klaar als:* notitie in `docs/security-review.md`.
+
 ## Open punten
 
 Claude Code schrijft hier vragen of afwijkingen van het ontwerp die tijdens de bouw opkomen.
@@ -209,3 +226,4 @@ Claude Code schrijft hier vragen of afwijkingen van het ontwerp die tijdens de b
 - **T15.6 – vraag: `copy` blijft op de lijst na een sleutelwissel als de kopie weg is.** Wordt `copyPath` leeggemaakt of verandert hij na `keys rotate`, of is de kopiemap weg, dan kan `keys rewrap --from-copy` niet meer en komt de oude sleutel nooit vrij. Dat is veilig (er wordt niets weggegooid), maar de oude sleutel blijft in de vault. Voorstel: `keys rewrap --from-copy --forget` haalt `copy` van de lijst na een bevestiging, als er geen kopiemap meer is. Nog niet gebouwd; besluit van de eigenaar nodig.
 - **T15.6 – een schijf met de naam `copy`:** nieuwe schijven kunnen die naam niet meer krijgen. Een schijf die al zo heet, blokkeert `keys rotate` zolang er een kopiemap is (melding: opnieuw registreren met een andere naam).
 - **T15.9 – plaatshouders voor de schermafbeeldingen:** de afbeeldingen in `docs/manual/img/` zijn nu grijze plaatshouders (`genmanual -placeholders`); de echte komen uit de schermafbeeldingsmodus van T15.10, die alleen op Windows draait (CI-job). Vóór een release de echte afbeeldingen committen.
+- **Fase 16 – besluiten van de eigenaar (2026-12-21):** (1) `updateCheck` staat standaard aan; de ontwerpregel "praat nooit met een netwerk" krijgt de updatecontrole als enige, uit te zetten uitzondering; (2) de eigenaar maakt eenmalig de releasesleutel met `scripts/genreleasekey`, zet de seed als secret `RELEASE_SIGNING_SEED` en de publieke sleutel in `internal/update/pubkeys.go`; een release zonder secret faalt bewust; (3) na installeren start het venster niet vanzelf opnieuw; (4) `webhookUrl` vervalt (T16.2b), eerst verborgen omdat bestaande ondertekende bestanden de sleutel bevatten en `DisallowUnknownFields` ze anders weigert. Aangenomen voorstellen: versie in de User-Agent, geen arm64-setup (alleen melding met link), Mica en ronde hoeken alleen op Windows 11, geen nieuwe module.

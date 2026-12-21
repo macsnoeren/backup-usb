@@ -20,7 +20,7 @@ Wat erin zit:
 - Een handleiding met schermafbeeldingen, te openen vanuit het programma
 - Installers: setup voor Windows, deb, rpm en tar.gz voor Linux
 
-Wat er niet in zit: een systeemimage om Windows terug te zetten, incrementele back-ups en back-ups naar netwerk of cloud. Het programma praat zelf nooit met een netwerk of cloud; een synchronisatieprogramma zoals OneDrive mag de lokale kopie wel meenemen. Versleuteling staat bij de open vragen.
+Wat er niet in zit: een systeemimage om Windows terug te zetten, incrementele back-ups en back-ups naar netwerk of cloud. Het programma praat zelf nooit met een netwerk of cloud, met één bewuste uitzondering: de controle op een nieuwe versie bij de releasepagina op GitHub (zie Automatische updates), die de operator kan uitzetten. Een synchronisatieprogramma zoals OneDrive mag de lokale kopie wel meenemen. Versleuteling staat bij de open vragen.
 
 ## Architectuur
 
@@ -281,7 +281,8 @@ Alle instellingen staan in het operatorscherm en zijn ook met `usb-backup-cli co
 | Meldingen | `notify` | `always` | `always`, `problemsOnly` of `never` |
 | Meldingen | `language` | `nl` | Taal van scherm en meldingen: `nl` of `en` |
 | Meldingen | `trayIcon` | `false` | Windows: sluiten verbergt het venster; het programma blijft als pictogram bij de klok en blijft op schijven letten (zie Systeemvak) |
-| Meldingen | `webhookUrl` | leeg | Optioneel: rapport als JSON naar een URL sturen, bijvoorbeeld voor monitoring |
+| Updates | `updateCheck` | `true` | Automatisch, hoogstens één keer per 24 uur, bij de releasepagina kijken of er een nieuwe versie is (zie Automatische updates) |
+| Updates | `updateRepo` | `https://github.com/macsnoeren/backup-usb` | De GitHub-repository waarvan de releases gevolgd worden; alleen `https://github.com/<eigenaar>/<repo>` |
 | Logboek | `logPath` | configuratiemap | Map voor `usb-backup.log` |
 | Logboek | `logMaxSizeMB` | `1` | Daarboven wordt het logboek omgewisseld |
 | Logboek | `logKeep` | `5` | Aantal oude logbestanden |
@@ -293,6 +294,24 @@ Wijzigingen in `targetFolder` of `folderPattern` gelden voor nieuwe back-ups. Be
 
 - **`usb-backup.log`** staat in de configuratiemap; het instellingenscherm heeft een knop om het te openen: één regel per gebeurtenis, met tijdstempel. Boven 1 MB wordt het bestand hernoemd naar `usb-backup.log.1`.
 - **`rapport.txt`** staat in elke weekmap, met de samenvatting van die back-up.
+
+## Automatische updates
+
+Het programma kijkt zelf of er een nieuwe versie is en biedt die aan; installeren blijft een keuze van de gebruiker. Dit is de enige plek waar het programma met een netwerk praat.
+
+### Werking
+
+- **Controle:** de CLI (`update check`) vraagt bij `https://api.github.com/repos/<eigenaar>/<repo>/releases/latest` de nieuwste volwaardige release op (prereleases en concepten zitten daar niet in). De repository komt uit `updateRepo`; alleen `https://github.com/<eigenaar>/<repo>` wordt geaccepteerd en de API-URL wordt daaruit afgeleid, zodat er nooit een vrije URL in de instellingen staat. Het verzoek bevat alleen `User-Agent: usb-backup/<versie>` en `Accept: application/vnd.github+json`: geen identificatie, instellingen of telemetrie.
+- **Hoe vaak:** automatisch hoogstens één keer per 24 uur (`update check --auto`), alleen als `updateCheck` aan staat en het venster niet bezig is; met de hand altijd. De toestand (laatste controle, ETag, nieuwste versie, overgeslagen versie) staat in `usb-backup.update.json` in de logmap. Dat bestand is niet ondertekend en dus onbetrouwbaar: beschadigd wordt genegeerd.
+- **Stil bij problemen:** offline, 403/429 (limiet van GitHub) of een vreemd antwoord geeft alleen een logregel, nooit een foutvenster.
+- **Versies:** SemVer `vX.Y.Z[-pre]`. Een ontwikkelbuild (`dev`, `-dirty`, `e2e-test`) krijgt nooit een update aangeboden.
+- **Echtheid:** eerst worden `SHA256SUMS` en `SHA256SUMS.ed25519` (klein) opgehaald en wordt de handtekening gecontroleerd tegen de ingebakken publieke sleutels; pas daarna wordt de setup gedownload en wordt zijn SHA-256 vergeleken. Klopt iets niet, dan wordt er niets geïnstalleerd en toont het programma de releasepagina.
+- **Downloaden (Windows amd64):** alleen `USB-Backup-Setup.exe`, naar `%LOCALAPPDATA%\USB Backup\updates\`, eerst als `.part` met een grens van 200 MiB en precies de opgegeven grootte, hash tijdens het schrijven, `Sync`, dan hernoemen. Annuleren of een fout laat niets achter. Windows arm64 en Linux krijgen alleen een melding met de link; daar installeert de pakketbeheerder of de gebruiker zelf.
+- **Installeren (GUI):** de GUI opent het gecontroleerde bestand met `GENERIC_READ` en alleen `FILE_SHARE_READ`, hasht het op de open handle, vergelijkt met de hash uit het downloadverslag en start het dan met `ShellExecuteExW` zonder shell; de setup vraagt zelf om beheerdersrechten. Niet tijdens een back-up. Het venster sluit zichzelf netjes (ook het pictogram bij de klok) voordat de setup het zou stoppen. Na het installeren start het programma niet vanzelf opnieuw; de setup biedt dat aan.
+- **Wat de gebruiker ziet:** een strook onder de titel met "Versie X is beschikbaar" en de knoppen Installeren (alleen als er een setup is), Later, Deze versie overslaan en Wat is er nieuw (opent de releasepagina, alleen `https://github.com/…`).
+- **Rollen:** aan- of uitzetten en de repository kiezen is werk van de operator (ondertekende instellingen). Installeren mag elke gebruiker starten; Windows vraagt daarna om een beheerder.
+- **Netwerkregels:** alleen `https`, alleen de hosts `github.com`, `api.github.com`, `objects.githubusercontent.com` en `release-assets.githubusercontent.com`, hoogstens drie omleidingen en alleen naar die hosts, time-out 15 s, antwoorden begrensd (1 MiB voor de releasegegevens, 64 KiB voor de sums). In een `fakes`-build wijst `USB_BACKUP_FAKE_UPDATE_API` naar een testserver; in productie bestaat die variabele niet.
+- **Exitcodes:** geen nieuwe. Netwerkfouten vallen onder 11, een handtekening of hash die niet klopt onder 12, verkeerd gebruik onder 64.
 
 ## Grafische interface
 
@@ -501,6 +520,10 @@ Een USB-trigger met de GUI start `usb-backup.exe --auto`, dat het venster toont 
 | `keys rotate` | Nieuw operationeel sleutelpaar; oude back-ups blijven met break-glass te openen | `--vault <pad>` |
 | `config` | Bronmappen en instellingen beheren | `add-source --tag --path`, `remove-source`, `set <sleutel> <waarde>`, `import`, `export` |
 | `install` | Back-up starten bij insteken van een geregistreerde schijf | `--check` toont of het aan staat |
+| `update check` | Bij de releasepagina kijken of er een nieuwe versie is | `--auto` (alleen als `updateCheck` aan staat en de vorige controle ouder is dan 24 uur), `--json` |
+| `update download` | Windows: de setup van de nieuwste versie ophalen en controleren (handtekening en SHA-256) | `--json`, `--json-stream` |
+| `update verify` | Een gedownloade `SHA256SUMS` met zijn `.ed25519`-handtekening controleren | `<sums> <handtekening>` |
+| `update skip` | Een versie overslaan: de GUI biedt hem niet meer aan | `<versie>` |
 | `uninstall` | Taak verwijderen | `--trigger usb\|all` (`all` ook dag- en weektaken van oudere versies) |
 | `version`, `help` | Versie en uitleg tonen |  |
 
@@ -614,6 +637,8 @@ Windows krijgt een `USB-Backup-Setup.exe` en Linux een `.deb`, een `.rpm` en een
 ### Release
 
 Bij een git-tag bouwt de CI alles in één keer (bijvoorbeeld met GoReleaser): de exe's voor Windows amd64 en arm64, de Linux-binaries voor amd64 en arm64, de setup, de pakketten, en een `SHA256SUMS` met handtekening. Alles komt als downloads bij de release op GitHub.
+
+Naast de cosign-handtekening (`SHA256SUMS.sig`, sleutelloos) krijgt elke release een `SHA256SUMS.ed25519`: een Ed25519-handtekening met de releasesleutel van de eigenaar, gemaakt door `scripts/signrelease` met de seed uit het CI-secret `RELEASE_SIGNING_SEED`. Die handtekening kan het programma zelf controleren (zie Automatische updates); ontbreekt het secret, dan faalt de release bewust. De publieke sleutels staan in `internal/update/pubkeys.go`; bij rotatie komt de nieuwe sleutel erbij en gaat de oude pas weg als geen ondersteunde versie hem nog nodig heeft.
 
 ### Handleiding
 
