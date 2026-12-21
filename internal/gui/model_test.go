@@ -242,7 +242,7 @@ func TestScreensMatchManual(t *testing.T) {
 	if strings.Join(inManual, " ") != strings.Join(made, " ") {
 		t.Fatalf("manual uses %v, the screenshot mode makes %v", inManual, made)
 	}
-	want := map[string]State{"status-insert": StateNoDisk, "status-busy": StateBusy, "status-copying": StateCopying, "status-done": StateDone, "status-warning": StateDoneWarning, "status-failed": StateFailed}
+	want := map[string]State{"status-insert": StateNoDisk, "status-busy": StateBusy, "status-copying": StateCopying, "status-done": StateDone, "status-warning": StateDoneWarning, "status-failed": StateFailed, "status-update": StateDone}
 	for _, s := range Screens {
 		if len(s.Lines) == 0 {
 			if s.Window == "" {
@@ -259,7 +259,7 @@ func TestScreensMatchManual(t *testing.T) {
 }
 
 func TestFakeAnswer(t *testing.T) {
-	for _, args := range [][]string{{"config", "show", "--json-stream"}, {"status", "--json-stream"}, {"disks", "--json-stream"}, {"list", "--json-stream"}, {"keys", "status", "--json", "--json-stream", "--password-stdin"}, {"install", "--check", "--json", "--json-stream"}, {"something", "--json-stream"}} {
+	for _, args := range [][]string{{"config", "show", "--json-stream"}, {"status", "--json-stream"}, {"update", "check", "--auto", "--json-stream"}, {"disks", "--json-stream"}, {"list", "--json-stream"}, {"keys", "status", "--json", "--json-stream", "--password-stdin"}, {"install", "--check", "--json", "--json-stream"}, {"something", "--json-stream"}} {
 		var e Event
 		if err := json.Unmarshal([]byte(FakeAnswer(args)), &e); err != nil || e.Event != "result" || len(e.Report) == 0 {
 			t.Fatalf("%v: %v %+v", args, err, e)

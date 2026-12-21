@@ -36,6 +36,7 @@ import (
 	"github.com/macsnoeren/backup-usb/internal/config"
 	"github.com/macsnoeren/backup-usb/internal/password"
 	"github.com/macsnoeren/backup-usb/internal/secmem"
+	"github.com/macsnoeren/backup-usb/internal/update"
 	"github.com/macsnoeren/backup-usb/internal/vault"
 	"github.com/macsnoeren/backup-usb/internal/week"
 )
@@ -216,6 +217,7 @@ func (o *operator) settings() {
 		{"gui.tab.disks", o.disks},
 		{"gui.tab.keys", o.keys},
 		{"gui.tab.restore", o.restore},
+		{"gui.tab.updates", o.updates},
 		{"gui.tab.log", o.logAndLanguage},
 		{"gui.tab.about", o.about},
 		{"gui.tab.help", func(parent ui.Parent) { openManual(parent, o.main.p) }},
@@ -777,6 +779,59 @@ func (o *operator) logAndLanguage(parent ui.Parent) {
 			l = "nl"
 		}
 		o.report(m, o.call("config", "set", "language", l), fmt.Sprintf("%s (%s)", o.t("gui.saved"), l))
+	})
+	m.ShowModal()
+}
+
+// --- Updates (T16.8) ---
+
+// updates lets the operator switch the automatic check and choose the
+// repository, and lets anyone check now.
+func (o *operator) updates(parent ui.Parent) {
+	m := newModal(parent, o.t("gui.tab.updates"), 440, 230)
+	cfg := o.loadConfig()
+	check := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.update.check")).Position(ui.Dpi(20, 15)).Size(ui.Dpi(400, 20)))
+	check.SetCheck(cfg.UpdateCheck)
+	label(m, o.t("gui.update.repo"), 20, 48, 400, 20)
+	repo := edit(m, cfg.UpdateRepo, 20, 70, 400, false)
+	save := button(m, o.t("gui.save"), 20, 105, 100)
+	now := button(m, o.t("gui.update.checkNow"), 130, 105, 130)
+	status := label(m, "", 20, 145, 400, 40)
+	o.watchTimeout(m)
+	setStatus := func(ev Event) {
+		var res update.Result
+		if ev.Event == "error" {
+			_ = status.Hwnd().SetWindowText(ev.Message)
+			return
+		}
+		if json.Unmarshal(ev.Report, &res) == nil {
+			_ = status.Hwnd().SetWindowText(LastCheckText(o.main.p, res))
+		}
+	}
+	m.On().WmShowWindow(func(p ui.WmShowWindow) {
+		if p.IsBeingShown() {
+			go func() {
+				ev := o.plain("update", "check", "--auto")
+				m.UiThread(func() { setStatus(ev) })
+			}()
+		}
+	})
+	save.On().BnClicked(func() {
+		on := "false"
+		if check.IsChecked() {
+			on = "true"
+		}
+		if !o.report(m, o.call("config", "set", "updateRepo", strings.TrimSpace(repo.Text())), "") {
+			return
+		}
+		o.report(m, o.call("config", "set", "updateCheck", on), o.t("gui.saved"))
+	})
+	now.On().BnClicked(func() {
+		_ = status.Hwnd().SetWindowText(o.t("gui.busyWait"))
+		go func() {
+			ev := o.plain("update", "check")
+			m.UiThread(func() { setStatus(ev) })
+		}()
 	})
 	m.ShowModal()
 }

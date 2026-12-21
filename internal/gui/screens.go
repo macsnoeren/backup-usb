@@ -24,6 +24,7 @@ import (
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/config"
 	"github.com/macsnoeren/backup-usb/internal/disk"
+	"github.com/macsnoeren/backup-usb/internal/update"
 	"github.com/macsnoeren/backup-usb/internal/volume"
 )
 
@@ -35,8 +36,10 @@ type Screen struct {
 	// settings window.
 	Lines []string
 	// Window is the settings window to show: settings, general, disks,
-	// keys or restore.
+	// keys, restore or updates.
 	Window string
+	// Update shows the update banner under the status screen.
+	Update bool
 }
 
 // screenTime is the clock of every screenshot.
@@ -56,11 +59,18 @@ var Screens = []Screen{
 	{Name: "status-done", Lines: []string{reportLine(0, app.RunReport{Status: app.StatusOK, Disk: "BACKUP1", Next: []string{"BACKUP2"}})}},
 	{Name: "status-warning", Lines: []string{reportLine(1, app.RunReport{Status: app.StatusWarning, Disk: "BACKUP1", Sources: []app.SourceReport{{Tag: "Data", SkippedCount: 3}}})}},
 	{Name: "status-failed", Lines: []string{`{"event":"error","code":10,"key":"err.space","message":"Not enough space on BACKUP1: 12.0 GiB needed, 3.1 GiB free."}`}},
+	{Name: "status-update", Lines: []string{reportLine(0, app.RunReport{Status: app.StatusOK, Disk: "BACKUP1", Next: []string{"BACKUP2"}})}, Update: true},
 	{Name: "settings", Window: "settings"},
 	{Name: "settings-general", Window: "general"},
 	{Name: "settings-disks", Window: "disks"},
 	{Name: "settings-restore", Window: "restore"},
 	{Name: "settings-keys", Window: "keys"},
+	{Name: "settings-updates", Window: "updates"},
+}
+
+// ScreenUpdate is the update the screenshots show.
+func ScreenUpdate() update.Result {
+	return update.Result{Current: "v0.3.0", Latest: "v0.4.0", Available: true, URL: "https://github.com/macsnoeren/backup-usb/releases/tag/v0.4.0", Setup: true, Checked: screenTime.Add(-2 * time.Hour), Source: update.SourceCache}
 }
 
 // ScreenStatus is the footer of the status screenshots.
@@ -106,6 +116,8 @@ func FakeAnswer(args []string) string {
 		report = []map[string]any{{"id": "k1", "fingerprint": "age1-3f9c", "status": "active", "created": "2026-03-02", "pendingDisks": []string{}}}
 	case "status":
 		report = ScreenStatus()
+	case "update check", "update check --auto":
+		report = ScreenUpdate()
 	case "disks":
 		last := screenTime.Add(-7 * 24 * time.Hour)
 		older := screenTime.Add(-14 * 24 * time.Hour)

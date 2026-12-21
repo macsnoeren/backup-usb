@@ -303,7 +303,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   wordt hergebruikt. *Klaar als:* tests slagen; `--json-stream` werkt met de
   nep-CLI-tests van `internal/gui`.
 
-- [ ] **T16.7 Setup veilig starten (GUI)** `internal/gui/updatelaunch_windows.go`:
+- [x] **T16.7 Setup veilig starten (GUI)** `internal/gui/updatelaunch_windows.go`:
   bestand openen met `GENERIC_READ` en alleen `FILE_SHARE_READ`, hashen op de
   handle, vergelijken met de hash uit het verslag, `ShellExecuteExW` met het
   pad als enig argument (geen shell), wachten tot het proces bestaat, dan het
@@ -314,7 +314,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   `VerifyFile` goed en gewijzigd. *Klaar als:* bouwt voor Windows amd64 en
   arm64; handmatige test in `docs/handmatige-tests.md`.
 
-- [ ] **T16.8 GUI: banner en instellingen** `internal/gui/update.go` (pure):
+- [x] **T16.8 GUI: banner en instellingen** `internal/gui/update.go` (pure):
   `UpdateInfo{Version, URL, Path, Manual}`, `Banner{Text, Buttons}`,
   `OfferUpdate(info, skip, view, now, last)` beslist of de banner komt
   (niet voor een overgeslagen versie, niet tijdens een run, niet in

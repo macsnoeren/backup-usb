@@ -37,6 +37,7 @@ import (
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/config"
 	"github.com/macsnoeren/backup-usb/internal/msg"
+	"github.com/macsnoeren/backup-usb/internal/update"
 	"github.com/macsnoeren/backup-usb/internal/week"
 )
 
@@ -51,7 +52,12 @@ const (
 	timerOperator  = 2
 	timerSettings  = 3
 	timerTray      = 4
+	timerUpdate    = 5
 	deviceSettleMs = 2500
+	// windowHeight is the height of the status screen; bannerHeight is
+	// added while the update banner is shown.
+	windowHeight = 300
+	bannerHeight = 56
 
 	// Menu commands; windigo numbers its controls down from 0xDFFF.
 	cmdSettings = 101
@@ -70,6 +76,12 @@ type mainWindow struct {
 	action   *ui.Button
 	gear     *ui.Button
 	help     *ui.Button
+	// The update banner (T16.8): a strip under the footer.
+	banner   *ui.Static
+	bInstall *ui.Button
+	bLater   *ui.Button
+	bSkip    *ui.Button
+	bNew     *ui.Button
 	menu     win.HMENU
 	cli      CLI
 	p        msg.Printer
@@ -91,6 +103,12 @@ type mainWindow struct {
 	schedule week.Schedule
 	viewAt   time.Time // when lastView was new
 	hinted   bool      // told that the program keeps running
+	// Update state, only in the window's thread.
+	updateRes       update.Result
+	updateDismissed bool // Later was clicked
+	updateBusy      bool // the setup is being downloaded or started
+	bannerShown     bool
+	screenshots     bool // screenshot mode: no automatic check
 	// Also used elsewhere.
 	trayOn   atomic.Bool
 	arrivals Arrivals
@@ -199,7 +217,7 @@ func newMainWindow(cli CLI, p msg.Printer, o Options, tray TraySettings, hidden 
 // the events that start backups.
 func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings, hidden bool) *mainWindow {
 	settingsOnly := o.Settings
-	opts := ui.OptsMain().Title(p.T("gui.title")).Size(ui.Dpi(560, 300)).Center(true)
+	opts := ui.OptsMain().Title(p.T("gui.title")).Size(ui.Dpi(560, windowHeight)).Center(true)
 	var menu win.HMENU
 	if settingsOnly {
 		opts.ClassName(className + "Settings").Style(co.WS_CAPTION | co.WS_SYSMENU).CmdShow(co.SW_HIDE)
@@ -222,7 +240,179 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 	m.progress = ui.NewProgressBar(wnd, ui.OptsProgressBar().Position(ui.Dpi(60, 140)).Size(ui.Dpi(440, 18)).Range(0, 100))
 	m.action = ui.NewButton(wnd, ui.OptsButton().Text("").Position(ui.Dpi(190, 170)).Width(ui.DpiX(180)))
 	m.footer = ui.NewStatic(wnd, ui.OptsStatic().Text("").Position(ui.Dpi(20, 210)).Size(ui.Dpi(520, 60)))
+	// The banner lives below the footer and is hidden until there is an
+	// update; the window grows by bannerHeight when it shows.
+	m.banner = ui.NewStatic(wnd, ui.OptsStatic().Text("").Position(ui.Dpi(20, windowHeight-28)).Size(ui.Dpi(520, 20)).CtrlStyle(co.SS_LEFT))
+	m.bInstall = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.update.install")).Position(ui.Dpi(20, windowHeight-4)).Width(ui.DpiX(100)))
+	m.bLater = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.update.later")).Position(ui.Dpi(130, windowHeight-4)).Width(ui.DpiX(80)))
+	m.bSkip = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.update.skip")).Position(ui.Dpi(220, windowHeight-4)).Width(ui.DpiX(150)))
+	m.bNew = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.update.whatsNew")).Position(ui.Dpi(380, windowHeight-4)).Width(ui.DpiX(130)))
 	return m
+}
+
+// bannerControls are the controls of the update banner.
+func (m *mainWindow) bannerControls() []win.HWND {
+	return []win.HWND{m.banner.Hwnd(), m.bInstall.Hwnd(), m.bLater.Hwnd(), m.bSkip.Hwnd(), m.bNew.Hwnd()}
+}
+
+// showBanner shows or hides the banner and resizes the window to fit.
+func (m *mainWindow) showBanner(show bool) {
+	if show == m.bannerShown {
+		return
+	}
+	m.bannerShown = show
+	h := m.wnd.Hwnd()
+	rc, err := h.GetWindowRect()
+	if err == nil {
+		d := ui.DpiY(bannerHeight)
+		if !show {
+			d = -d
+		}
+		_ = h.SetWindowPos(win.HWND(0), win.POINT{}, win.SIZE{Cx: rc.Right - rc.Left, Cy: rc.Bottom - rc.Top + int32(d)}, co.SWP_NOMOVE|co.SWP_NOZORDER|co.SWP_NOACTIVATE) //nolint:gosec // small pixel counts
+	}
+	cmd := co.SW_HIDE
+	if show {
+		cmd = co.SW_SHOW
+	}
+	for _, c := range m.bannerControls() {
+		c.ShowWindow(cmd)
+	}
+}
+
+// layoutBanner decides from the current state whether the banner shows
+// and what it says; called by render and after a check.
+func (m *mainWindow) layoutBanner() {
+	res := m.updateRes
+	show := !m.updateDismissed && (m.updateBusy || OfferUpdate(res, m.lastView, m.busy(), m.settingsOnly, false))
+	if !show {
+		m.showBanner(false)
+		return
+	}
+	canInstall := CanInstall(m.lastView, m.busy(), m.settingsOnly, runtime.GOOS, runtime.GOARCH, res.Setup)
+	b := BannerFor(m.p, res, canInstall)
+	if !m.updateBusy {
+		_ = m.banner.Hwnd().SetWindowText(b.Text)
+	}
+	has := map[BannerButton]bool{}
+	for _, x := range b.Buttons {
+		has[x] = true
+	}
+	for btn, ctl := range map[BannerButton]*ui.Button{BannerInstall: m.bInstall, BannerLater: m.bLater, BannerSkip: m.bSkip, BannerWhatsNew: m.bNew} {
+		visible := has[btn]
+		if visible {
+			ctl.Hwnd().ShowWindow(co.SW_SHOW)
+		} else {
+			ctl.Hwnd().ShowWindow(co.SW_HIDE)
+		}
+		ctl.Hwnd().EnableWindow(!m.updateBusy)
+	}
+	m.showBanner(true)
+}
+
+// checkUpdate asks the CLI, which asks the release page at most once a
+// day, and shows the banner when a newer version is known.
+func (m *mainWindow) checkUpdate() {
+	if m.screenshots || m.settingsOnly || m.busy() {
+		return
+	}
+	go func() {
+		ev := m.cli.Call(context.Background(), nil, "update", "check", "--auto")
+		var res update.Result
+		if ev.Event != "result" || json.Unmarshal(ev.Report, &res) != nil {
+			return // offline, refused, or a development build: quiet
+		}
+		m.wnd.UiThread(func() {
+			if res.Latest != m.updateRes.Latest {
+				m.updateDismissed = false // a newer version than the one put off
+			}
+			m.updateRes = res
+			m.layoutBanner()
+		})
+	}()
+}
+
+// updateEvents wires the banner buttons.
+func (m *mainWindow) updateEvents() {
+	m.bLater.On().BnClicked(func() {
+		m.updateDismissed = true
+		m.layoutBanner()
+	})
+	m.bSkip.On().BnClicked(func() {
+		v := m.updateRes.Latest
+		m.updateDismissed = true
+		m.layoutBanner()
+		go func() {
+			ev := m.cli.Call(context.Background(), nil, "update", "skip", v)
+			m.wnd.UiThread(func() {
+				if ev.Event == "error" {
+					_, _ = m.wnd.Hwnd().MessageBox(ev.Message, m.p.T("gui.title"), co.MB_ICONWARNING)
+					return
+				}
+				m.updateRes.Skipped = true
+			})
+		}()
+	})
+	m.bNew.On().BnClicked(func() {
+		if ReleasePageOK(m.updateRes.URL) {
+			_ = shellExecute("open", m.updateRes.URL)
+		}
+	})
+	m.bInstall.On().BnClicked(func() { m.installUpdate() })
+}
+
+// installUpdate downloads the setup through the CLI (signature and hash
+// are checked there), then opens the file with only read sharing, hashes
+// it on the open handle and starts it. The window closes once the setup
+// runs; the setup asks for administrator rights itself.
+func (m *mainWindow) installUpdate() {
+	if m.updateBusy || !CanInstall(m.lastView, m.busy(), m.settingsOnly, runtime.GOOS, runtime.GOARCH, m.updateRes.Setup) {
+		return
+	}
+	m.updateBusy = true
+	_ = m.banner.Hwnd().SetWindowText(DownloadText(m.p, -1))
+	m.layoutBanner()
+	fail := func(text string) {
+		m.updateBusy = false
+		m.layoutBanner()
+		if text != "" {
+			_, _ = m.wnd.Hwnd().MessageBox(text, m.p.T("gui.title"), co.MB_ICONERROR)
+		}
+	}
+	go func() {
+		j, err := m.cli.Start(context.Background(), nil, "update", "download")
+		if err != nil {
+			m.wnd.UiThread(func() { fail(err.Error()) })
+			return
+		}
+		for e := range j.Events {
+			if e.Event == "progress" {
+				pct := e.Pct
+				m.wnd.UiThread(func() { _ = m.banner.Hwnd().SetWindowText(DownloadText(m.p, pct)) })
+			}
+		}
+		res := j.Wait()
+		m.wnd.UiThread(func() {
+			if res.Event != "result" || res.Code != 0 {
+				fail(res.Text())
+				return
+			}
+			var got update.Downloaded
+			if json.Unmarshal(res.Report, &got) != nil || got.Path == "" {
+				fail(m.p.T("update.badDownload"))
+				return
+			}
+			_ = m.banner.Hwnd().SetWindowText(m.p.T("gui.update.starting"))
+			err := startDownloadedSetup(uintptr(m.wnd.Hwnd()), got.Path, got.SHA256)
+			switch {
+			case errors.Is(err, errDeclined):
+				fail("")
+			case err != nil:
+				fail(err.Error())
+			default:
+				m.quit()
+			}
+		})
+	}()
 }
 
 // settingsEvents shows the settings and ends with them.
@@ -277,6 +467,7 @@ func (m *mainWindow) events() {
 		m.viewAt = time.Now()
 		tray := m.setTray(m.start)
 		m.render(m.model.View())
+		_ = m.wnd.Hwnd().SetTimer(timerUpdate, int(UpdateFirstCheck/time.Millisecond))
 		go func() {
 			if tray {
 				m.baseline() // first: refresh finds a disk that comes now
@@ -302,6 +493,12 @@ func (m *mainWindow) events() {
 		m.deviceSettled()
 	})
 	m.trayEvents()
+	m.updateEvents()
+	m.wnd.On().WmTimer(timerUpdate, func() {
+		_ = m.wnd.Hwnd().KillTimer(timerUpdate)
+		m.checkUpdate()
+		_ = m.wnd.Hwnd().SetTimer(timerUpdate, int(UpdateInterval/time.Millisecond))
+	})
 	m.action.On().BnClicked(func() { m.onAction() })
 	settings := func() {
 		onGear(m)
@@ -532,6 +729,9 @@ func (m *mainWindow) render(v View) {
 	m.gear.Hwnd().EnableWindow(idle)
 	if m.menu != 0 {
 		_ = m.menu.EnableMenuItemByCmd(idle, cmdSettings, cmdExit)
+	}
+	if m.banner != nil {
+		m.layoutBanner()
 	}
 }
 

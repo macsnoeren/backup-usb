@@ -257,3 +257,33 @@ codes.
 | 12 | Verification failed |
 | 13 | Decryption failed (wrong key or password, damaged file) |
 | 64 | Wrong usage |
+
+## 11. Updates
+
+USB Backup looks at its release page on GitHub once a day for a newer
+version. That is the only time the program uses the network: it sends no
+settings or personal data, only the request for the newest release. When
+there is one, a strip appears at the bottom of the window.
+
+![A new version is available](img/status-update.png)
+
+- **Install** downloads the Windows setup, checks the owner's signature on
+  the checksums and the checksum of the setup, and starts it. Windows then
+  asks for an administrator. The window closes; the setup offers to start
+  the program again when it is done. Your settings, disks and keys stay.
+- **Later** hides the strip until the program starts again.
+- **Skip this version** hides it until the next version.
+- **What's new** opens the release page in your browser.
+
+On a computer without the Windows setup (Linux, Windows on ARM) the strip
+only tells you to download the new version yourself.
+
+The administrator can switch the check off, or point it at another
+repository, under **Updates** in the settings. **Check now** asks the
+release page at once.
+
+![Updates](img/settings-updates.png)
+
+On the command line: `usb-backup-cli update check` tells whether there is
+a newer version, `update download` fetches and checks the setup (Windows),
+and `update verify SHA256SUMS SHA256SUMS.ed25519` checks a download by hand.

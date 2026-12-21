@@ -140,5 +140,22 @@ func init() {
 		"gui.modified":          {EN: "Modified", NL: "Gewijzigd"},
 		"gui.breakglassOK":      {EN: "The break-glass key works.", NL: "De break-glass-sleutel werkt."},
 		"gui.selectFiles":       {EN: "Tick the files or folders to restore first.", NL: "Vink eerst de bestanden of mappen aan die je wilt terugzetten."},
+		// Updates (T16.8)
+		"gui.tab.updates":           {EN: "Updates", NL: "Updates"},
+		"gui.update.available":      {EN: "Version %s is available.", NL: "Versie %s is beschikbaar."},
+		"gui.update.manual":         {EN: "Version %s is available. Download it from the release page.", NL: "Versie %s is beschikbaar. Download hem van de releasepagina."},
+		"gui.update.install":        {EN: "Install", NL: "Installeren"},
+		"gui.update.later":          {EN: "Later", NL: "Later"},
+		"gui.update.skip":           {EN: "Skip this version", NL: "Deze versie overslaan"},
+		"gui.update.whatsNew":       {EN: "What's new", NL: "Wat is er nieuw"},
+		"gui.update.downloading":    {EN: "Downloading the update…", NL: "Update wordt gedownload…"},
+		"gui.update.downloadingPct": {EN: "Downloading the update… %d%%", NL: "Update wordt gedownload… %d%%"},
+		"gui.update.starting":       {EN: "The setup starts; this window closes.", NL: "De setup start; dit venster sluit."},
+		"gui.update.check":          {EN: "Check for a newer version automatically (once a day)", NL: "Automatisch controleren op een nieuwere versie (eens per dag)"},
+		"gui.update.repo":           {EN: "Release page (GitHub repository)", NL: "Releasepagina (GitHub-repository)"},
+		"gui.update.checkNow":       {EN: "Check now", NL: "Nu controleren"},
+		"gui.update.neverChecked":   {EN: "Not checked yet.", NL: "Nog niet gecontroleerd."},
+		"gui.update.lastCheckNew":   {EN: "Last check %s: version %s is available.", NL: "Laatste controle %s: versie %s is beschikbaar."},
+		"gui.update.lastCheckOK":    {EN: "Last check %s: %s is the latest version.", NL: "Laatste controle %s: %s is de nieuwste versie."},
 	})
 }

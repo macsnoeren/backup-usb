@@ -44,6 +44,7 @@ import (
 
 	"github.com/macsnoeren/backup-usb/internal/msg"
 	"github.com/macsnoeren/backup-usb/internal/secmem"
+	"github.com/macsnoeren/backup-usb/internal/update"
 )
 
 const timerShot = 9
@@ -86,6 +87,7 @@ func runScreenshots(dir string) int {
 		cmd.Env = append(os.Environ(), "USB_BACKUP_SCREENSHOT_CLI=1")
 	}}
 	m := newMainWindowControls(cli, msg.Printer{Lang: msg.EN}, Options{}, TraySettings{}, false)
+	m.screenshots = true
 	s := &shooter{dir: dir, m: m}
 	modalHook = s.modal
 	m.wnd.On().WmCreate(func(_ ui.WmCreate) int {
@@ -128,7 +130,17 @@ func (s *shooter) tick() {
 			}
 			v = model.Apply(e)
 		}
+		if sc.Update {
+			s.m.updateRes = ScreenUpdate()
+		} else {
+			s.m.updateRes = update.Result{}
+		}
 		s.m.render(v)
+		if sc.Update {
+			// OfferUpdate refuses in screenshot mode; this screen shows the
+			// banner on purpose.
+			s.m.layoutBannerForced()
+		}
 		s.capture = true // drawn by the next tick
 		return
 	}
@@ -146,12 +158,24 @@ func (s *shooter) tick() {
 		o.keys(s.m.wnd)
 	case "restore":
 		o.restore(s.m.wnd)
+	case "updates":
+		o.updates(s.m.wnd)
 	default:
 		s.failed = fmt.Errorf("%s: unknown window %q", sc.Name, sc.Window)
 	}
 	o.session.End()
 	s.i++
 	_ = h.SetTimer(timerShot, 300)
+}
+
+// layoutBannerForced shows the banner for the current result in screenshot
+// mode (the status-update screenshot), where OfferUpdate would refuse.
+func (m *mainWindow) layoutBannerForced() {
+	saved := m.screenshots
+	m.screenshots = false
+	m.updateDismissed = false
+	m.layoutBanner()
+	m.screenshots = saved
 }
 
 // modal captures a settings window once it is shown and filled, then
