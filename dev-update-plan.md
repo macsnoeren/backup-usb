@@ -203,7 +203,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   het bestand). *Klaar als:* tests slagen; `grep -ri webhook` vindt alleen
   nog het struct-veld, zijn commentaar en de CHANGELOG-regel.
 
-- [ ] **T16.3 Releasegegevens lezen** `internal/update/github.go`:
+- [x] **T16.3 Releasegegevens lezen** `internal/update/github.go`:
   `ParseRelease([]byte) (Release, error)` uit het GitHub-JSON (`tag_name`,
   `html_url`, `prerelease`, `draft`, `assets[].name/browser_download_url/
   size`). Grenzen: hoogstens 1 MiB, 100 assets, namen zonder `/` of `\`,
