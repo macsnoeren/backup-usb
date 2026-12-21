@@ -33,10 +33,29 @@ func Keys() []string {
 	t := reflect.TypeOf(Config{})
 	out := make([]string, 0, t.NumField())
 	for i := 0; i < t.NumField(); i++ {
+		if legacy(t.Field(i)) {
+			continue
+		}
 		out = append(out, jsonName(t.Field(i)))
 	}
 	sort.Strings(out)
 	return out
+}
+
+// legacy reports a withdrawn setting that is only still decoded so that
+// older settings files load.
+func legacy(f reflect.StructField) bool { return f.Tag.Get("legacy") == "true" }
+
+// clearLegacy zeroes every withdrawn setting after decoding, so that a
+// value from an old file is neither used nor written back.
+func clearLegacy(c *Config) {
+	v := reflect.ValueOf(c).Elem()
+	t := v.Type()
+	for i := 0; i < t.NumField(); i++ {
+		if legacy(t.Field(i)) {
+			v.Field(i).SetZero()
+		}
+	}
 }
 
 func jsonName(f reflect.StructField) string {
@@ -48,7 +67,7 @@ func field(c *Config, key string) (reflect.Value, bool) {
 	v := reflect.ValueOf(c).Elem()
 	t := v.Type()
 	for i := 0; i < t.NumField(); i++ {
-		if jsonName(t.Field(i)) == key {
+		if jsonName(t.Field(i)) == key && !legacy(t.Field(i)) {
 			return v.Field(i), true
 		}
 	}

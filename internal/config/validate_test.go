@@ -75,8 +75,6 @@ func TestEachInvalidValue(t *testing.T) {
 		{"encryption", func(c *Config) { c.Encryption = "aes" }, "encryption"},
 		{"notify", func(c *Config) { c.Notify = "sometimes" }, "notify"},
 		{"language", func(c *Config) { c.Language = "de" }, "language"},
-		{"webhook", func(c *Config) { c.WebhookURL = "ftp://x" }, "webhookUrl"},
-		{"webhook creds", func(c *Config) { c.WebhookURL = "https://u:p@x" }, "webhookUrl"},
 		{"updateRepo http", func(c *Config) { c.UpdateRepo = "http://github.com/a/b" }, "updateRepo"},
 		{"updateRepo host", func(c *Config) { c.UpdateRepo = "https://gitlab.com/a/b" }, "updateRepo"},
 		{"updateRepo caps host", func(c *Config) { c.UpdateRepo = "https://GitHub.com/a/b" }, "updateRepo"},

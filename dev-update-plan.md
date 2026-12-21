@@ -185,7 +185,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   *Klaar als:* tests slagen; CHANGELOG meldt dat oudere versies een
   instellingenbestand met deze sleutels weigeren (zoals bij `trayIcon`).
 
-- [ ] **T16.2b `webhookUrl` verwijderen** (besluit van de eigenaar,
+- [x] **T16.2b `webhookUrl` verwijderen** (besluit van de eigenaar,
   2026-12-21). Let op: `config.Load` gebruikt `DisallowUnknownFields` en
   elk bestaand `usb-backup.json` bevat `"webhookUrl": ""`, dus het veld
   botweg schrappen laat elke bestaande installatie zijn (ondertekende)

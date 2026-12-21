@@ -163,7 +163,7 @@ Het uitgewerkte plan met testcriteria staat in `dev-update-plan.md` (wortel van 
 - [x] **T16.0 Ontwerp bijwerken** Scope-regel met de uitzondering, sectie "Automatische updates", instellingen `updateCheck` en `updateRepo`, commando `update`, `SHA256SUMS.ed25519` bij Release. *Klaar als:* alleen documentatie; `make test` groen.
 - [x] **T16.1 Versies vergelijken** `internal/update/version.go`: `Parse`, `Compare`, `IsRelease`. *Klaar als:* tabeltest slaagt.
 - [x] **T16.2 Instellingen** `updateCheck` (standaard aan) en `updateRepo`; alleen `https://github.com/<eigenaar>/<repo>`; `APIURL`. *Klaar als:* tabeltests; CHANGELOG noemt dat oudere versies het bestand weigeren.
-- [ ] **T16.2b `webhookUrl` verwijderen** Veld blijft verborgen in de struct (`omitempty`, overgeslagen door `Keys()`), uit ontwerp, validatie en tests; later uit de struct. *Klaar als:* een oud bestand met de sleutel laadt nog; `Keys()` kent hem niet meer.
+- [x] **T16.2b `webhookUrl` verwijderen** Veld blijft verborgen in de struct (`omitempty`, overgeslagen door `Keys()`), uit ontwerp, validatie en tests; later uit de struct. *Klaar als:* een oud bestand met de sleutel laadt nog; `Keys()` kent hem niet meer.
 - [ ] **T16.3 Releasegegevens lezen** `ParseRelease` met grenzen en hostcontrole; golden en fuzz. *Klaar als:* fuzz 30 s zonder panic.
 - [ ] **T16.4 `update check`** Client met time-out, omleidingsregels, ETag, toestandsbestand; `--auto`; `USB_BACKUP_FAKE_UPDATE_API` in `fakes`. *Klaar als:* integratietests met `httptest` en e2e slagen.
 - [ ] **T16.5 Handtekening op SHA256SUMS** Purpose `release`, `scripts/genreleasekey`, `scripts/signrelease`, `ParseSums`/`VerifySums`, `pubkeys.go`, GoReleaser en workflow. *Klaar als:* tests slagen; `goreleaser check` slaagt.

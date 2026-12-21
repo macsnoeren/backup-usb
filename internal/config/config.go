@@ -98,9 +98,14 @@ type Config struct {
 	VaultPath              string `json:"vaultPath"`
 	OperatorTimeoutMinutes int    `json:"operatorTimeoutMinutes"`
 	// Notifications
-	Notify     string `json:"notify"`
-	Language   string `json:"language"`
-	WebhookURL string `json:"webhookUrl"`
+	Notify   string `json:"notify"`
+	Language string `json:"language"`
+	// WebhookURL is a setting that was never built and has been
+	// withdrawn. It stays here, hidden (legacy), only so that settings
+	// files written by older versions still load: Load refuses unknown
+	// keys. It is never written, listed, set or validated. Remove the
+	// field once no supported version writes it any more.
+	WebhookURL string `json:"webhookUrl,omitempty" legacy:"true"`
 	// TrayIcon keeps the window running behind an icon next to the clock
 	// when it is closed (Windows).
 	TrayIcon bool `json:"trayIcon"`
@@ -165,7 +170,6 @@ func Defaults() *Config {
 		OperatorTimeoutMinutes: 5,
 		Notify:                 NotifyAlways,
 		Language:               "en",
-		WebhookURL:             "",
 		TrayIcon:               false,
 		UpdateCheck:            true,
 		UpdateRepo:             DefaultUpdateRepo,
@@ -214,6 +218,7 @@ func Parse(data []byte) (*Config, error) {
 	if !bytes.Contains(data, []byte(`"sources"`)) {
 		c.Sources = defaultSources()
 	}
+	clearLegacy(c)
 	return c, nil
 }
 

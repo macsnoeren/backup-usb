@@ -20,7 +20,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -145,12 +144,6 @@ func (c *Config) Validate(opts ValidateOptions) error {
 	inRange("operatorTimeoutMinutes", c.OperatorTimeoutMinutes, 1, 1440, bad)
 	oneOf("notify", c.Notify, []string{NotifyAlways, NotifyProblems, NotifyNever}, bad)
 	oneOf("language", c.Language, languages, bad)
-	if c.WebhookURL != "" {
-		u, err := url.Parse(c.WebhookURL)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
-			bad("webhookUrl", "%q is not an http(s) URL without credentials", c.WebhookURL)
-		}
-	}
 	if _, err := update.ParseRepo(c.UpdateRepo); err != nil {
 		bad("updateRepo", "%v", err)
 	}

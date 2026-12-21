@@ -19,6 +19,11 @@ without a section here and uses the section as the release notes.
   older version refuses a settings file that contains them: downgrade only
   after removing them with the newer version's `config set`.
 
+### Removed
+
+- The setting `webhookUrl`, which was never used. A settings file that still
+  contains it loads; the key disappears the next time the settings are saved.
+
 ## 0.3.0
 
 ### Added
