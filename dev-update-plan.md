@@ -168,7 +168,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   `docs/tasks.md`: fase 16 met deze stappen en de open punten uit §5.
   *Klaar als:* alleen documentatie gewijzigd; `make test` nog groen.
 
-- [ ] **T16.1 Versies vergelijken** `internal/update/version.go`:
+- [x] **T16.1 Versies vergelijken** `internal/update/version.go`:
   `Parse("v1.2.3-rc1")`, `Compare`, `IsRelease` (`dev`, `-dirty`,
   `e2e-test`, een hash of lege string zijn geen release). *Test eerst:*
   tabeltest met gelijke versies, hogere patch/minor/major, prerelease lager

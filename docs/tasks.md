@@ -161,7 +161,7 @@ Dit bestand hoort bij het ontwerp `DESIGN.md` (export van "USB Backup – ontwer
 Het uitgewerkte plan met testcriteria staat in `dev-update-plan.md` (wortel van de repository); de besluiten van de eigenaar van 2026-12-21 staan daar in §5 en hieronder bij de open punten.
 
 - [x] **T16.0 Ontwerp bijwerken** Scope-regel met de uitzondering, sectie "Automatische updates", instellingen `updateCheck` en `updateRepo`, commando `update`, `SHA256SUMS.ed25519` bij Release. *Klaar als:* alleen documentatie; `make test` groen.
-- [ ] **T16.1 Versies vergelijken** `internal/update/version.go`: `Parse`, `Compare`, `IsRelease`. *Klaar als:* tabeltest slaagt.
+- [x] **T16.1 Versies vergelijken** `internal/update/version.go`: `Parse`, `Compare`, `IsRelease`. *Klaar als:* tabeltest slaagt.
 - [ ] **T16.2 Instellingen** `updateCheck` (standaard aan) en `updateRepo`; alleen `https://github.com/<eigenaar>/<repo>`; `APIURL`. *Klaar als:* tabeltests; CHANGELOG noemt dat oudere versies het bestand weigeren.
 - [ ] **T16.2b `webhookUrl` verwijderen** Veld blijft verborgen in de struct (`omitempty`, overgeslagen door `Keys()`), uit ontwerp, validatie en tests; later uit de struct. *Klaar als:* een oud bestand met de sleutel laadt nog; `Keys()` kent hem niet meer.
 - [ ] **T16.3 Releasegegevens lezen** `ParseRelease` met grenzen en hostcontrole; golden en fuzz. *Klaar als:* fuzz 30 s zonder panic.
