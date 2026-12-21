@@ -445,11 +445,31 @@ newest version in `CHANGELOG.md`, or while changes are left under
 *Unreleased*. When ci has passed on Linux and Windows it makes the tag, and then
 publishes a GitHub release with the Windows setup (`USB-Backup-Setup.exe`),
 `.deb`, `.rpm` and `.tar.gz` for Linux (amd64 and arm64), `.zip` files for
-Windows, and `SHA256SUMS` signed with cosign. The changelog section becomes
-the release notes. When publishing fails, the tag it made is removed again. A
+Windows, and `SHA256SUMS` signed twice: keyless with cosign, and with the
+owner's release key as `SHA256SUMS.ed25519` (see below). The changelog
+section becomes the release notes. When publishing fails, the tag it made is removed again. A
 tag such as `v1.2.3-rc1` is published as a pre-release
 with the `Unreleased` notes. Windows files are code-signed when the secrets
 `WINDOWS_CERT_PFX_BASE64` and `WINDOWS_CERT_PASSWORD` are set.
+
+**Release key.** The program checks `SHA256SUMS.ed25519` with the public
+keys in `internal/update/pubkeys.go` before it installs an update, so a
+release needs the owner's key. Once, on a trusted computer:
+
+1. `go run ./scripts/genreleasekey -out ~/usb-backup-release.seed` writes the
+   secret seed (hex, mode 0600) and prints the public key. Keep the seed in a
+   password manager and delete the file afterwards; it is never printed again.
+2. Put the public key in `internal/update/pubkeys.go` and commit.
+3. On GitHub: *Settings → Secrets and variables → Actions → New repository
+   secret*, name `RELEASE_SIGNING_SEED`, value the hex line. The workflow
+   passes it only as an environment variable to `scripts/signrelease`; the
+   release fails when it is missing.
+4. To rotate: add the new key to the list first, release, and remove the old
+   key only when no supported version needs it any more.
+
+To check a download by hand: `usb-backup-cli update verify SHA256SUMS
+SHA256SUMS.ed25519`, then `sha256sum -c SHA256SUMS` (or `certutil -hashfile`
+on Windows).
 
 Design and build plan (in Dutch): `docs/DESIGN.md`, `docs/tasks.md`.
 Security reviews: `docs/security-review.md`. Checks that need real hardware

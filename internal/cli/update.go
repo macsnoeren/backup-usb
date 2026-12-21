@@ -31,12 +31,13 @@ import (
 )
 
 func init() {
-	register(&command{name: "update", summary: "Check the release page for a newer version (check), or skip a version (skip).", run: cmdUpdate})
+	register(&command{name: "update", summary: "Check the release page for a newer version (check), skip a version (skip), or check the signature on a downloaded SHA256SUMS (verify).", run: cmdUpdate})
 }
 
 var updateCommands = map[string]func(c *ctx, args []string) error{
-	"check": cmdUpdateCheck,
-	"skip":  cmdUpdateSkip,
+	"check":  cmdUpdateCheck,
+	"skip":   cmdUpdateSkip,
+	"verify": cmdUpdateVerify,
 }
 
 func cmdUpdate(c *ctx, args []string) error {
@@ -206,6 +207,43 @@ func printInstallHint(out io.Writer, c *ctx, res update.Result) {
 	default:
 		fmt.Fprintln(out, c.p.T("update.hintPackage"))
 	}
+}
+
+// cmdUpdateVerify checks a downloaded SHA256SUMS against its .ed25519
+// signature with the release keys of this build. It needs no settings.
+func cmdUpdateVerify(c *ctx, args []string) error {
+	fs := c.newFlags("update verify")
+	asJSON := fs.Bool("json", false, "print the result as JSON")
+	pos, err := c.parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 2 {
+		return usageErr("usage: update verify <SHA256SUMS> <SHA256SUMS.ed25519>")
+	}
+	sums, err := config.ReadLimited(pos[0], update.MaxSums)
+	if err != nil {
+		return app.Errorf(app.KindIO, err, "err.read")
+	}
+	sig, err := config.ReadLimited(pos[1], 1024)
+	if err != nil {
+		return app.Errorf(app.KindIO, err, "err.read")
+	}
+	if err := update.VerifySums(sums, sig, update.ReleaseKeys()); err != nil {
+		if errors.Is(err, update.ErrNoReleaseKey) {
+			return app.Errorf(app.KindVerify, err, "update.noKey")
+		}
+		return app.Errorf(app.KindVerify, err, "update.badSignature")
+	}
+	entries, err := update.ParseSums(sums)
+	if err != nil {
+		return app.Errorf(app.KindVerify, err, "update.badSums")
+	}
+	if *asJSON {
+		return writeJSON(c.env.Stdout, map[string]any{"signature": "ok", "files": len(entries)})
+	}
+	fmt.Fprintln(c.env.Stdout, c.p.T("update.signatureOK", len(entries)))
+	return nil
 }
 
 func cmdUpdateSkip(c *ctx, args []string) error {

@@ -35,6 +35,9 @@ const (
 	PurposeDiskID   = "disk-id"
 	// PurposeRecipients covers usb-backup.recipients: who can decrypt.
 	PurposeRecipients = "recipients"
+	// PurposeRelease covers SHA256SUMS of a release, signed by the owner's
+	// release key (scripts/signrelease) and checked by the updater.
+	PurposeRelease = "release"
 )
 
 // SignatureField is the JSON field that holds an embedded signature.

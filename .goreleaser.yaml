@@ -142,6 +142,15 @@ signs:
     signature: "${artifact}.sig"
     certificate: "${artifact}.pem"
     args: ["sign-blob", "--yes", "--output-certificate=${certificate}", "--output-signature=${signature}", "${artifact}"]
+  # The owner's Ed25519 signature, which the program itself can check
+  # (automatic updates). The seed comes from the secret RELEASE_SIGNING_SEED,
+  # passed as an environment variable by release.yml; without it the script
+  # exits 64 and the release fails on purpose.
+  - id: release-key
+    artifacts: checksum
+    cmd: go
+    signature: "${artifact}.ed25519"
+    args: ["run", "./scripts/signrelease", "${artifact}"]
 
 release:
   github:

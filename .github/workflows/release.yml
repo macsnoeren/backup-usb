@@ -154,6 +154,16 @@ jobs:
           # A tag pushed with this token does not start the workflow again.
           git push origin "refs/tags/$TAG"
           echo "created=true" >> "$GITHUB_OUTPUT"
+      - name: Release signing key present?
+        # The program checks SHA256SUMS.ed25519 before it installs an update,
+        # so a release without that signature is refused here, on purpose.
+        env:
+          RELEASE_SIGNING_SEED: ${{ secrets.RELEASE_SIGNING_SEED }}
+        run: |
+          test -n "$RELEASE_SIGNING_SEED" ||
+            { echo "::error::the secret RELEASE_SIGNING_SEED is not set; make the key with scripts/genreleasekey (see README, Releasing)"; exit 1; }
+          grep -Eq '"[0-9a-f]{64}"' internal/update/pubkeys.go ||
+            { echo "::error::internal/update/pubkeys.go has no public key; the updater could not verify this release"; exit 1; }
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
@@ -164,6 +174,7 @@ jobs:
           GORELEASER_CURRENT_TAG: ${{ env.TAG }}
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          RELEASE_SIGNING_SEED: ${{ secrets.RELEASE_SIGNING_SEED }}
       - name: Remove the new tag when there is no release
         if: (failure() || cancelled()) && steps.tag.outputs.created == 'true'
         env:

@@ -131,6 +131,8 @@ notices:
 release-check:
 	@test -n "$(TAG)" || { echo "usage: make release-check TAG=v1.2.3" >&2; exit 64; }
 	sh scripts/check-release.sh $(TAG)
+	@grep -Eq '"[0-9a-f]{64}"' internal/update/pubkeys.go || \
+		{ echo "internal/update/pubkeys.go has no release public key; run scripts/genreleasekey first (see README, Releasing)" >&2; exit 2; }
 	sh scripts/release-notes.sh $(TAG)
 	$(call tool,goreleaser) check
 

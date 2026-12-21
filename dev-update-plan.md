@@ -234,7 +234,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   *Klaar als:* alle tests slagen; `help update` beschrijft de vlaggen;
   msg-sleutels in `internal/msg/update.go` (EN en NL).
 
-- [ ] **T16.5 Handtekening op SHA256SUMS** `internal/sign`: nieuwe purpose
+- [x] **T16.5 Handtekening op SHA256SUMS** `internal/sign`: nieuwe purpose
   `release`. `scripts/genreleasekey` (maakt een seed, schrijft hem 0600 naar
   een bestand en drukt de publieke sleutel in hex af). `scripts/signrelease`
   (leest de seed uit `RELEASE_SIGNING_SEED`, nooit uit een argument, en
