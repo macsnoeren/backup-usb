@@ -14,10 +14,22 @@ without a section here and uses the section as the release notes.
 
 ### Added
 
-- Settings `updateCheck` (on by default) and `updateRepo` for the automatic
-  update check (see below). Both are signed like every other setting, so an
-  older version refuses a settings file that contains them: downgrade only
-  after removing them with the newer version's `config set`.
+- Automatic updates. Once a day the program asks the release page on GitHub
+  for a newer version (the only network access it has; nothing but the
+  request is sent). Windows: a strip in the window offers *Install*, which
+  downloads the setup, checks the owner's Ed25519 signature on `SHA256SUMS`
+  and the checksum of the setup, and starts it; *Later*, *Skip this version*
+  and *What's new*. New settings section **Updates** with *Check now*.
+  Linux: `update check` names the version and the release page.
+- `usb-backup-cli update check [--auto]`, `update download`, `update skip
+  <version>` and `update verify <SHA256SUMS> <SHA256SUMS.ed25519>`.
+- Releases carry `SHA256SUMS.ed25519`, a signature with the owner's release
+  key that the program itself can check; the public keys are built in
+  (`internal/update/pubkeys.go`). A release without the signing secret fails.
+- Settings `updateCheck` (on by default) and `updateRepo`
+  (`https://github.com/<owner>/<repo>`). Both are signed like every other
+  setting, so an older version refuses a settings file that contains them:
+  downgrade only after removing them with the newer version's `config set`.
 
 ### Removed
 

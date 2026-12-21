@@ -220,6 +220,25 @@ or around a source folder, and a folder on a backup disk are refused. A
 problem with the copy (folder missing, not enough space) never makes the
 backup fail: you get a warning (exit code 1) and the next backup tries again.
 
+### Updates
+
+Once a day the program asks its release page on GitHub whether there is a
+newer version; it sends nothing but that request (no settings, no personal
+data), and this is the only time it uses the network. When there is one, a
+strip at the bottom of the window offers **Install**, **Later**, **Skip this
+version** and **What's new**. *Install* downloads the Windows setup, checks
+the owner's Ed25519 signature on `SHA256SUMS` and the checksum of the setup,
+and starts it; Windows then asks for an administrator, the window closes and
+the setup keeps settings, disks and keys. Nothing is ever installed when a
+check fails. On Linux and Windows on ARM the strip only points to the release
+page.
+
+The operator switches the check off, or follows another repository, under
+**Updates** in the settings or with `config set updateCheck false`. On the
+command line: `usb-backup-cli update check`, `update download` (Windows) and
+`update verify SHA256SUMS SHA256SUMS.ed25519`. Offline, or when GitHub limits
+requests, the program stays quiet and only writes a line in the log.
+
 ## 4. Restore files
 
 ### With the window
@@ -342,6 +361,8 @@ manual edit makes every run stop with exit code 7).
 | `requireHardwareSerial` | `false` | Refuse disks without a hardware serial number |
 | `waitSeconds` | `30` | How long the trigger waits for the disk |
 | `trayIcon` | `false` | Windows: keep running next to the clock when the window is closed |
+| `updateCheck` | `true` | Ask the release page once a day whether there is a newer version (see *Updates* in section 3) |
+| `updateRepo` | this repository | `https://github.com/<owner>/<repo>` whose releases are followed |
 | `ejectAfter` | `true` | Eject the disk after a good backup, so it can be unplugged. |
 | `language` | `en` | `en` or `nl` |
 | `logMaxSizeMB`, `logKeep`, `logLevel` | `1`, `5`, `info` | Log rotation and detail |
@@ -363,6 +384,7 @@ usb-backup-cli help run             # flags of one command
 | `keys init/passwd/rotate/rewrap/status` | Keys |
 | `config show/set/add-source/remove-source/import/export` | Settings |
 | `install`, `uninstall` | Start a backup when a disk is plugged in (`install --check` shows it); `--trigger login` starts the window at login (Windows) |
+| `update check/download/verify/skip` | Newer version on the release page (`--auto`: at most once a day), the Windows setup verified and downloaded, a downloaded `SHA256SUMS` checked, a version skipped |
 | `version` | Version |
 
 Passwords are never accepted as arguments or environment variables: give

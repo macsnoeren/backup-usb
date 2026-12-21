@@ -332,7 +332,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   Manual` blijft groen. *Klaar als:* bouwt voor Windows; schermafbeelding in
   de CI-artefacten.
 
-- [ ] **T16.9 Linux, documentatie en afronding** `update check` als tekst op
+- [x] **T16.9 Linux, documentatie en afronding** `update check` als tekst op
   Linux ("Versie X is beschikbaar: <link>. Installeer hem met de
   pakketbeheerder."), `update verify` voor handmatige controle, man-page,
   `help`, README-sectie "Updates", handleiding sectie 11 "Updates" (met

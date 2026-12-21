@@ -170,7 +170,7 @@ Het uitgewerkte plan met testcriteria staat in `dev-update-plan.md` (wortel van 
 - [x] **T16.6 `update download`** Sums en handtekening eerst, setup naar `.part` met grens en hash, voortgang, opruimen. *Klaar als:* integratietests slagen.
 - [x] **T16.7 Setup veilig starten (GUI)** Openen met `FILE_SHARE_READ`, hashen op de handle, `ShellExecuteExW`; `CanInstall`, `VerifyFile`. *Klaar als:* bouwt voor Windows; handmatige test.
 - [x] **T16.8 GUI: banner en instellingen** `OfferUpdate`, strook met knoppen, timer, sectie Updates, `status-update`-schermafbeelding. *Klaar als:* tests; bouwt; schermafbeelding in de CI.
-- [ ] **T16.9 Linux, documentatie en afronding** Tekstuitvoer, `update verify`, man-page, README, handleiding, CHANGELOG, handmatige tests. *Klaar als:* alles groen; `make manual`.
+- [x] **T16.9 Linux, documentatie en afronding** Tekstuitvoer, `update verify`, man-page, README, handleiding, CHANGELOG, handmatige tests. *Klaar als:* alles groen; `make manual`.
 - [ ] **T16.10 Security-review fase 16** Aparte review over de diff met de checklist. *Klaar als:* notitie in `docs/security-review.md`.
 
 ## Open punten
