@@ -43,6 +43,8 @@ const (
 	// MaxFileSize bounds every JSON file read from the configuration
 	// directory.
 	MaxFileSize = 1 << 20
+	// DefaultUpdateRepo is the repository whose releases are followed.
+	DefaultUpdateRepo = "https://github.com/macsnoeren/backup-usb"
 )
 
 // Source is one folder to back up.
@@ -102,6 +104,11 @@ type Config struct {
 	// TrayIcon keeps the window running behind an icon next to the clock
 	// when it is closed (Windows).
 	TrayIcon bool `json:"trayIcon"`
+	// Updates: UpdateCheck lets the program ask the release page of
+	// UpdateRepo (https://github.com/<owner>/<repo>) for a newer version,
+	// at most once a day. The only network access the program has.
+	UpdateCheck bool   `json:"updateCheck"`
+	UpdateRepo  string `json:"updateRepo"`
 	// Log
 	LogPath      string `json:"logPath"`
 	LogMaxSizeMB int    `json:"logMaxSizeMB"`
@@ -160,6 +167,8 @@ func Defaults() *Config {
 		Language:               "en",
 		WebhookURL:             "",
 		TrayIcon:               false,
+		UpdateCheck:            true,
+		UpdateRepo:             DefaultUpdateRepo,
 		LogPath:                "",
 		LogMaxSizeMB:           1,
 		LogKeep:                5,

@@ -175,7 +175,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   dan de release, `v`-voorvoegsel optioneel, ongeldige strings. *Klaar als:*
   elke rij slaagt; geen andere code geraakt.
 
-- [ ] **T16.2 Instellingen** `internal/config`: `updateCheck` (bool) en
+- [x] **T16.2 Instellingen** `internal/config`: `updateCheck` (bool) en
   `updateRepo` (string) met standaardwaarden; validatie accepteert alleen
   `https://github.com/<eigenaar>/<repo>` (tekens `[A-Za-z0-9_.-]`, geen
   gebruikersnaam, query, fragment of extra pad; `.git` mag eraf);

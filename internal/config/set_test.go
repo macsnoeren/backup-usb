@@ -18,6 +18,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,6 +31,8 @@ func TestSet(t *testing.T) {
 		{"keepPerDisk", "10", "10"},
 		{"verifyAfterBackup", "false", "false"},
 		{"trayIcon", "true", "true"},
+		{"updateCheck", "false", "false"},
+		{"updateRepo", "https://github.com/a/b", `"https://github.com/a/b"`},
 		{"folderPattern", `{year}-{week}`, `"{year}-{week}"`},
 		{"schedule", "day", `"day"`},
 		{"exclude", "*.bak, *.tmp", `["*.bak","*.tmp"]`},
@@ -49,6 +52,14 @@ func TestSet(t *testing.T) {
 	}
 	if len(Keys()) < 30 {
 		t.Fatal("keys")
+	}
+	for _, want := range []string{"updateCheck", "updateRepo"} {
+		if !slices.Contains(Keys(), want) {
+			t.Errorf("Keys() lacks %s", want)
+		}
+	}
+	if d := Defaults(); !d.UpdateCheck || d.UpdateRepo != DefaultUpdateRepo {
+		t.Errorf("defaults: updateCheck=%v updateRepo=%q", d.UpdateCheck, d.UpdateRepo)
 	}
 }
 

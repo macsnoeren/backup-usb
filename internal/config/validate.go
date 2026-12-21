@@ -28,6 +28,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/macsnoeren/backup-usb/internal/update"
 	"github.com/macsnoeren/backup-usb/internal/week"
 )
 
@@ -149,6 +150,9 @@ func (c *Config) Validate(opts ValidateOptions) error {
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
 			bad("webhookUrl", "%q is not an http(s) URL without credentials", c.WebhookURL)
 		}
+	}
+	if _, err := update.ParseRepo(c.UpdateRepo); err != nil {
+		bad("updateRepo", "%v", err)
 	}
 	inRange("logMaxSizeMB", c.LogMaxSizeMB, 1, 1024, bad)
 	inRange("logKeep", c.LogKeep, 0, 100, bad)

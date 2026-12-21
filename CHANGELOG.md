@@ -12,6 +12,13 @@ without a section here and uses the section as the release notes.
 
 ## Unreleased
 
+### Added
+
+- Settings `updateCheck` (on by default) and `updateRepo` for the automatic
+  update check (see below). Both are signed like every other setting, so an
+  older version refuses a settings file that contains them: downgrade only
+  after removing them with the newer version's `config set`.
+
 ## 0.3.0
 
 ### Added
