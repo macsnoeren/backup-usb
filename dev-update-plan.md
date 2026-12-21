@@ -284,7 +284,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
      moeten dan handmatig bijgewerkt worden, want zij vertrouwen alleen de
      oude sleutel. Daarom: de seed nooit op de CI-runner of in de repo.
 
-- [ ] **T16.6 `update download`** `internal/update/download.go`: alleen
+- [x] **T16.6 `update download`** `internal/update/download.go`: alleen
   Windows (elders melding met de releasepagina; arm64 zonder setup ook).
   Volgorde: resultaat van `check` (of vers), assets `SHA256SUMS`,
   `SHA256SUMS.ed25519` en `USB-Backup-Setup.exe` zoeken; sums en handtekening

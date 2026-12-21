@@ -77,7 +77,8 @@ func newFake(t *testing.T, body []byte) (*fakeAPI, *httptest.Server) {
 }
 
 func testClient(url string) *Client {
-	return &Client{APIURL: url, UserAgent: "usb-backup/v0.3.0", Insecure: true, Now: func() time.Time {
+	insecureLoopback = true
+	return &Client{APIURL: url, UserAgent: "usb-backup/v0.3.0", Now: func() time.Time {
 		return time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
 	}}
 }
@@ -197,12 +198,13 @@ func TestCheckRedirectToForeignHostRefused(t *testing.T) {
 	if !errors.Is(err, ErrBadHost) {
 		t.Fatalf("redirect: %v", err)
 	}
-	// Even a loopback redirect is refused when the client is not Insecure.
-	f.redirect = evil.URL
+	// Without the test switch even a loopback URL is refused.
+	f.redirect = ""
 	c := testClient(srv.URL)
-	c.Insecure = false
+	insecureLoopback = false
+	defer func() { insecureLoopback = true }()
 	if _, err := c.Check(context.Background(), "v0.3.0", &st); !errors.Is(err, ErrBadHost) {
-		t.Fatalf("http API without Insecure: %v", err)
+		t.Fatalf("http API without the test switch: %v", err)
 	}
 }
 

@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 )
@@ -172,9 +173,19 @@ func truncate(s string, n int) string {
 	return s[:n]
 }
 
+// insecureLoopback allows plain http to a loopback address, for a local
+// test server. Only AllowInsecureLoopback sets it, which only a fakes build
+// and tests call.
+var insecureLoopback bool
+
+// AllowInsecureLoopback lets CheckURL accept http://127.0.0.1:<port>/...
+// (any loopback address) for the rest of the process. Test builds only.
+func AllowInsecureLoopback() { insecureLoopback = true }
+
 // CheckURL accepts only an absolute https URL on one of the allowed GitHub
 // hosts, without credentials or port. Every URL the program follows passes
-// through here: the API, release pages, asset downloads and redirects.
+// through here: the API, release pages, asset downloads, redirects and
+// the remembered state.
 func CheckURL(raw string) error {
 	for i := 0; i < len(raw); i++ {
 		if raw[i] <= 0x20 || raw[i] >= 0x7f {
@@ -184,6 +195,11 @@ func CheckURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrBadHost, err)
+	}
+	if insecureLoopback && u.Scheme == "http" && u.User == nil {
+		if ip := net.ParseIP(u.Hostname()); ip != nil && ip.IsLoopback() {
+			return nil
+		}
 	}
 	if u.Scheme != "https" || u.User != nil || u.Port() != "" || u.Host == "" || u.Host != u.Hostname() {
 		return fmt.Errorf("%w: %q", ErrBadHost, raw)

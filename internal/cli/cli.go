@@ -76,6 +76,8 @@ type Env struct {
 	// UpdateAPI replaces the release API with a local test server (fakes
 	// build and tests only); it allows plain http to a loopback address.
 	UpdateAPI string
+	// UpdateDir replaces the download folder of update download (tests).
+	UpdateDir string
 	// GOOS and GOARCH replace the platform of this build (tests).
 	GOOS, GOARCH string
 }

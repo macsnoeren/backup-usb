@@ -18,6 +18,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -31,13 +32,14 @@ import (
 )
 
 func init() {
-	register(&command{name: "update", summary: "Check the release page for a newer version (check), skip a version (skip), or check the signature on a downloaded SHA256SUMS (verify).", run: cmdUpdate})
+	register(&command{name: "update", summary: "Check the release page for a newer version (check), download and verify the Windows setup (download), skip a version (skip), or check the signature on a downloaded SHA256SUMS (verify).", run: cmdUpdate})
 }
 
 var updateCommands = map[string]func(c *ctx, args []string) error{
-	"check":  cmdUpdateCheck,
-	"skip":   cmdUpdateSkip,
-	"verify": cmdUpdateVerify,
+	"check":    cmdUpdateCheck,
+	"download": cmdUpdateDownload,
+	"skip":     cmdUpdateSkip,
+	"verify":   cmdUpdateVerify,
 }
 
 func cmdUpdate(c *ctx, args []string) error {
@@ -93,7 +95,7 @@ func (c *ctx) updateEnv() (*updateEnv, error) {
 	if c.env.UpdateAPI != "" {
 		// Only a fakes build sets this: a local test server over http.
 		u.client.APIURL = c.env.UpdateAPI
-		u.client.Insecure = true
+		update.AllowInsecureLoopback()
 	}
 	return u, nil
 }
@@ -164,10 +166,19 @@ func cmdUpdateCheck(c *ctx, args []string) error {
 	return u.printResult(c, res)
 }
 
-// updateErr maps a failed check to an exit code: a refused or unexpected
-// answer is a verification failure, anything else an I/O (network) error.
+// updateErr maps a failed check or download to an exit code: a refused
+// answer, a bad signature or hash is a verification failure (12), anything
+// else an I/O (network) error (11).
 func updateErr(err error) error {
 	switch {
+	case errors.Is(err, update.ErrReleaseSignature), errors.Is(err, update.ErrBadSums):
+		return app.Errorf(app.KindVerify, err, "update.badSignature")
+	case errors.Is(err, update.ErrNoReleaseKey):
+		return app.Errorf(app.KindVerify, err, "update.noKey")
+	case errors.Is(err, update.ErrHashMismatch), errors.Is(err, update.ErrSizeMismatch):
+		return app.Errorf(app.KindVerify, err, "update.badDownload")
+	case errors.Is(err, update.ErrNoSetup):
+		return app.Errorf(app.KindIO, err, "update.noSetup")
 	case errors.Is(err, update.ErrBadRelease), errors.Is(err, update.ErrBadHost), errors.Is(err, update.ErrTooLarge), errors.Is(err, update.ErrHTTP):
 		return app.Errorf(app.KindVerify, err, "update.badAnswer")
 	case errors.Is(err, update.ErrRateLimited):
@@ -207,6 +218,79 @@ func printInstallHint(out io.Writer, c *ctx, res update.Result) {
 	default:
 		fmt.Fprintln(out, c.p.T("update.hintPackage"))
 	}
+}
+
+// cmdUpdateDownload fetches the setup of the newest release (Windows on
+// amd64), after checking the signed checksums, and reports where it is.
+func cmdUpdateDownload(c *ctx, args []string) error {
+	fs := c.newFlags("update download")
+	asJSON := fs.Bool("json", false, "print the result as JSON")
+	pos, err := c.parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := noPositional(pos); err != nil {
+		return err
+	}
+	u, err := c.updateEnv()
+	if err != nil {
+		return err
+	}
+	st := u.loadState()
+	ctx, cancel := c.context()
+	defer cancel()
+	res, err := u.client.Check(ctx, Version, &st)
+	if err != nil {
+		if st.Latest == "" {
+			return updateErr(err)
+		}
+		// Offline: the remembered release still names the files.
+		u.log.Warn("update download: check failed, using the remembered release", "err", err)
+		res = update.Evaluate(Version, st, update.SourceCache)
+	} else if err := u.saveState(st); err != nil {
+		return err
+	}
+	if !res.Available {
+		if *asJSON {
+			return writeJSON(c.env.Stdout, map[string]any{"available": false, "current": res.Current})
+		}
+		return u.printResult(c, res)
+	}
+	manual := c.env.goos() != "windows" || c.env.goarch() != "amd64" || !res.Setup
+	if manual {
+		if *asJSON {
+			return writeJSON(c.env.Stdout, map[string]any{"available": true, "manual": true, "version": res.Latest, "url": res.URL})
+		}
+		fmt.Fprintln(c.env.Stdout, c.p.T("update.manualDownload", res.Latest, res.URL))
+		return nil
+	}
+	dir := c.env.UpdateDir
+	if dir == "" {
+		if dir, err = update.DownloadDir(c.env.goos(), c.env.Getenv); err != nil {
+			return app.Errorf(app.KindIO, err, "err.write")
+		}
+	}
+	d := &update.Downloader{Client: u.client, Dir: dir, Keys: update.ReleaseKeys()}
+	if emit := c.emitter(); emit != nil {
+		emit(app.Event{Event: "state", State: "downloading"})
+		d.Progress = func(done, total int64) {
+			emit(app.Event{Event: "progress", Pct: int(done * 100 / total), Done: uint64(done), Total: uint64(total)}) //nolint:gosec // done and total are non-negative byte counts bounded by MaxSetup
+		}
+	}
+	got, err := d.Download(ctx, st)
+	if err != nil {
+		u.log.Warn("update download failed", "err", err)
+		if errors.Is(err, context.Canceled) {
+			return app.Errorf(app.KindIO, err, "err.cancelled")
+		}
+		return updateErr(err)
+	}
+	u.log.Info("update downloaded", "version", got.Version, "sha256", got.SHA256, "size", got.Size)
+	if *asJSON {
+		return writeJSON(c.env.Stdout, got)
+	}
+	fmt.Fprintln(c.env.Stdout, c.p.T("update.downloaded", got.Version, got.Path))
+	return nil
 }
 
 // cmdUpdateVerify checks a downloaded SHA256SUMS against its .ed25519

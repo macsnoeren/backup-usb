@@ -50,5 +50,8 @@ func applyFakes(e *Env) error {
 	if u := e.Getenv("USB_BACKUP_FAKE_UPDATE_API"); u != "" {
 		e.UpdateAPI = u
 	}
+	if d := e.Getenv("USB_BACKUP_FAKE_UPDATE_DIR"); d != "" {
+		e.UpdateDir = d
+	}
 	return nil
 }

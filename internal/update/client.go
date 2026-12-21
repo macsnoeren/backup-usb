@@ -63,9 +63,6 @@ type Client struct {
 	UserAgent string
 	// Now is the clock.
 	Now func() time.Time
-	// Insecure allows plain http to a loopback address, for a test server.
-	// Only a fakes build ever sets it.
-	Insecure bool
 
 	http *http.Client
 }
@@ -90,19 +87,6 @@ type Result struct {
 	Source    string    `json:"source"`
 }
 
-// checkURL applies CheckURL, or in a test build also allows http to a
-// loopback address.
-func (c *Client) checkURL(raw string) error {
-	if c.Insecure {
-		if u, err := url.Parse(raw); err == nil && u.Scheme == "http" {
-			if ip := net.ParseIP(u.Hostname()); ip != nil && ip.IsLoopback() {
-				return nil
-			}
-		}
-	}
-	return CheckURL(raw)
-}
-
 func (c *Client) client() *http.Client {
 	if c.http != nil {
 		return c.http
@@ -122,7 +106,7 @@ func (c *Client) client() *http.Client {
 			if len(via) >= MaxRedirects {
 				return fmt.Errorf("%w: more than %d redirects", ErrBadHost, MaxRedirects)
 			}
-			return c.checkURL(req.URL.String())
+			return CheckURL(req.URL.String())
 		},
 	}
 	return c.http
@@ -131,7 +115,7 @@ func (c *Client) client() *http.Client {
 // get performs a GET with the fixed headers and returns the response. The
 // caller closes the body.
 func (c *Client) get(ctx context.Context, rawURL, etag string, accept string) (*http.Response, error) {
-	if err := c.checkURL(rawURL); err != nil {
+	if err := CheckURL(rawURL); err != nil {
 		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
