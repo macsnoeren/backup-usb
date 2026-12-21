@@ -54,7 +54,7 @@ var fileName = regexp.MustCompile(`\.(json|txt|zip|sha256|age|log|vault|recipien
 
 func TestUsedKeysExist(t *testing.T) {
 	root := testutil.RepoRoot()
-	re := regexp.MustCompile(`"((?:err|msg|report|status|dry|state|gui|help|keys|disk|cfg|task|restore|list|verify|status)\.[A-Za-z0-9.]+)"`)
+	re := regexp.MustCompile(`"((?:err|msg|report|status|dry|state|gui|help|keys|disk|cfg|task|restore|list|verify|status|update)\.[A-Za-z0-9.]+)"`)
 	err := filepath.Walk(filepath.Join(root, "internal"), func(p string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || strings.Contains(p, string(filepath.Separator)+"msg"+string(filepath.Separator)) {
 			return err

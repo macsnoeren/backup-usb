@@ -214,7 +214,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   gemarkeerd; fuzztest `FuzzParseRelease` toegevoegd aan `scripts/fuzz.sh`.
   *Klaar als:* alles slaagt; fuzz 30 s zonder panic.
 
-- [ ] **T16.4 `update check`** `internal/update/client.go`: `Client` met
+- [x] **T16.4 `update check`** `internal/update/client.go`: `Client` met
   `http.Client` (time-out 15 s, redirects alleen naar de hosts uit T16.3,
   hoogstens 3), `Check(ctx, current)` geeft `Result{Current, Latest,
   Available, URL, Assets, Checked}`; 304 via opgeslagen ETag, 403/429 worden

@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Maurice Snoeren
+//
+// This file is part of USB Backup.
+//
+// USB Backup is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// USB Backup is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// USB Backup. If not, see <https://www.gnu.org/licenses/>.
+
+package msg
+
+func init() {
+	add(map[string]entry{
+		"update.available":   {EN: "Version %s is available: %s", NL: "Versie %s is beschikbaar: %s"},
+		"update.skipped":     {EN: "Version %s is available but was skipped: %s", NL: "Versie %s is beschikbaar maar overgeslagen: %s"},
+		"update.upToDate":    {EN: "You have the latest version (%s).", NL: "Je hebt de nieuwste versie (%s)."},
+		"update.unknown":     {EN: "Not checked yet (this is %s).", NL: "Nog niet gecontroleerd (dit is %s)."},
+		"update.devBuild":    {EN: "This is a development build (%s); updates are not offered.", NL: "Dit is een ontwikkelversie (%s); updates worden niet aangeboden."},
+		"update.disabled":    {EN: "Automatic update checks are off (updateCheck).", NL: "Automatisch controleren op updates staat uit (updateCheck)."},
+		"update.hintWindows": {EN: "Install it with \"usb-backup-cli update download\" or from the window.", NL: "Installeer hem met \"usb-backup-cli update download\" of vanuit het venster."},
+		"update.hintManual":  {EN: "Download it from the release page and install it by hand.", NL: "Download hem van de releasepagina en installeer hem met de hand."},
+		"update.hintPackage": {EN: "Install it with your package manager, or from the release page.", NL: "Installeer hem met de pakketbeheerder, of vanaf de releasepagina."},
+		"update.skipSaved":   {EN: "Version %s will not be offered again.", NL: "Versie %s wordt niet meer aangeboden."},
+		"update.offline":     {EN: "the release page could not be reached", NL: "de releasepagina is niet bereikbaar"},
+		"update.rateLimited": {EN: "the release page refused the request for now; try again later", NL: "de releasepagina weigert het verzoek voorlopig; probeer het later opnieuw"},
+		"update.noRelease":   {EN: "the repository has no release", NL: "de repository heeft geen release"},
+		"update.badAnswer":   {EN: "the release page gave an answer that was refused", NL: "de releasepagina gaf een antwoord dat is geweigerd"},
+	})
+}

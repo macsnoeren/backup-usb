@@ -34,7 +34,7 @@ import (
 // the result event.
 var streamCommands = map[string]bool{
 	"run": true, "verify": true, "list": true, "restore": true, "status": true,
-	"disks": true, "enroll": true, "version": true, "eject": true,
+	"disks": true, "enroll": true, "version": true, "eject": true, "update": true,
 }
 
 // streamer writes JSON lines to the real stdout.

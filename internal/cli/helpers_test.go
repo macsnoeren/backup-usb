@@ -54,6 +54,10 @@ type world struct {
 	bgKey   string
 	removed map[string]testutil.FakeDisk
 	names   []string // of the fake disks
+	// updateAPI is a local test server for the update check.
+	updateAPI string
+	// goos and goarch override the platform of the build.
+	goos, goarch string
 }
 
 // addBack plugs a removed fake disk in again.
@@ -197,6 +201,9 @@ func (w *world) env() *Env {
 		Getenv:    func(string) string { return "" },
 		Context:   w.ctx,
 		LockPath:  filepath.Join(w.cfgDir, "test.lock"),
+		UpdateAPI: w.updateAPI,
+		GOOS:      w.goos,
+		GOARCH:    w.goarch,
 		Sleep: func(_ context.Context, d time.Duration) error {
 			w.clock.Advance(d)
 			return nil

@@ -36,6 +36,7 @@ Commando's:
   config       instellingen beheren
   install      back-up starten als een schijf wordt ingestoken
   uninstall    daarmee stoppen
+  update       controleren of er een nieuwe versie is (check, skip)
   version      versie tonen
   help         deze uitleg, of "help <commando>"
 
@@ -57,6 +58,7 @@ Commands:
   config       manage settings
   install      start a backup when a disk is plugged in
   uninstall    stop doing that
+  update       check for a newer version (check, skip)
   version      show the version
   help         this text, or "help <command>"
 

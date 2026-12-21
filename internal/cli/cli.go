@@ -73,6 +73,25 @@ type Env struct {
 	Executable string
 	// CopySpace replaces the free space of the copy folder (tests).
 	CopySpace func(path string) (free, total uint64, err error)
+	// UpdateAPI replaces the release API with a local test server (fakes
+	// build and tests only); it allows plain http to a loopback address.
+	UpdateAPI string
+	// GOOS and GOARCH replace the platform of this build (tests).
+	GOOS, GOARCH string
+}
+
+func (e *Env) goos() string {
+	if e.GOOS != "" {
+		return e.GOOS
+	}
+	return runtime.GOOS
+}
+
+func (e *Env) goarch() string {
+	if e.GOARCH != "" {
+		return e.GOARCH
+	}
+	return runtime.GOARCH
 }
 
 // Run executes the command line in args (args[0] is the program name) and

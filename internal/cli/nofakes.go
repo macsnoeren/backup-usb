@@ -23,6 +23,7 @@ package cli
 // fake clock.
 const FakesEnabled = false
 
-// applyFakes does nothing in production builds: USB_BACKUP_FAKE_DISKS and
-// USB_BACKUP_FAKE_NOW are ignored.
+// applyFakes does nothing in production builds: USB_BACKUP_FAKE_DISKS,
+// USB_BACKUP_FAKE_NOW, USB_BACKUP_FAKE_CONFIG and USB_BACKUP_FAKE_UPDATE_API
+// are ignored.
 func applyFakes(*Env) error { return nil }
