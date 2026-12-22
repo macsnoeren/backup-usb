@@ -389,7 +389,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   mislukt; niet te testen op Linux. Zie "Open punten" in `docs/tasks.md`
   (vraag aan de eigenaar om een proefbuild op Windows).
 
-- [ ] **T17.2 Themapakket (pure Go)** `internal/gui/theme`: `Palette`
+- [x] **T17.2 Themapakket (pure Go)** `internal/gui/theme`: `Palette`
   (achtergrond, kaart, tekst, secundaire tekst, accent, succes, waarschuwing,
   fout, rand) voor licht, donker en hoog contrast; `Scale` (typeschaal, raster
   8, straal 8) met `Px(dpi)`; `ForState(State) Color`; `Colorref`.
