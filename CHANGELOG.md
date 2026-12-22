@@ -12,6 +12,8 @@ without a section here and uses the section as the release notes.
 
 ## Unreleased
 
+## 1.0.0
+
 ### Added
 
 - Automatic updates. Once a day the program asks the release page on GitHub

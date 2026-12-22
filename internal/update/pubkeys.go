@@ -25,7 +25,6 @@ package update
 // when no supported version still needs it. Installations that only know
 // a removed key cannot verify newer releases and must be updated by hand.
 //
-// The list is empty until the owner has made the key. Then the updater
-// refuses every release (ErrNoReleaseKey) and scripts/check-release.sh
-// refuses to release.
-var PublicKeys = []string{}
+// With an empty list the updater refuses every release (ErrNoReleaseKey)
+// and scripts/check-release.sh refuses to release.
+var PublicKeys = []string{"f03433281287f726bc7ea896fffaca5dbb6c8ca3dea922fe784281d7701e2973"}
