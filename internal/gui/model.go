@@ -24,7 +24,9 @@ import (
 	"time"
 
 	"github.com/macsnoeren/backup-usb/internal/app"
+	"github.com/macsnoeren/backup-usb/internal/gui/theme"
 	"github.com/macsnoeren/backup-usb/internal/msg"
+	"github.com/macsnoeren/backup-usb/internal/volume"
 )
 
 // State is what the status screen shows.
@@ -83,11 +85,26 @@ type View struct {
 	Headline string
 	Detail   string
 	Footer   string
+	// Items are the cards under the status card: one per disk and one
+	// for the copy; Footer says the same in words.
+	Items []FooterItem
 	// Progress is 0..100, or -1 for no progress bar.
 	Progress int
 	Button   Button
 	// Details is the text behind the Details button.
 	Details string
+}
+
+// FooterItem is one card under the status card.
+type FooterItem struct {
+	Copy    bool        // the copy folder rather than a disk
+	Name    string      // the disk name or the copy path
+	Last    string      // "Last backup: ..." in words
+	Free    string      // the free space in words; empty when unknown
+	FreePct int         // the free space as a percentage; -1 when unknown
+	Badge   string      // the health, or what the copy is
+	Tone    theme.State // the colour of the badge
+	Missing bool        // the copy folder cannot be read
 }
 
 // Model turns CLI events into views.
@@ -119,7 +136,70 @@ func (m *Model) SetStatus(st *app.StatusReport) {
 	if len(st.Due) > 0 {
 		m.due = strings.Join(st.Due, " / ")
 	}
-	m.view.Footer = m.footer()
+	m.view.Footer, m.view.Items = m.footer(), m.footerItems()
+}
+
+// base is an empty view with the footer of the moment.
+func (m *Model) base() View {
+	return View{Progress: -1, Footer: m.footer(), Items: m.footerItems()}
+}
+
+// footerItems describes every disk and the copy as a card.
+func (m *Model) footerItems() []FooterItem {
+	if m.status == nil {
+		return nil
+	}
+	var items []FooterItem
+	for _, d := range m.status.Disks {
+		it := FooterItem{Name: d.Name, Last: m.P.T("gui.lastBackup") + ": " + m.lastText(d.LastBackup), FreePct: -1, Badge: d.Health, Tone: healthTone(d.Health)}
+		it.Free = m.P.T("gui.free", app.HumanBytes(d.FreeBytes))
+		if d.TotalBytes > 0 {
+			pct := int(float64(d.FreeBytes) / float64(d.TotalBytes) * 100)
+			it.Free = m.P.T("gui.freeOf", app.HumanBytes(d.FreeBytes), app.HumanBytes(d.TotalBytes), pct)
+			it.FreePct = pct
+		}
+		if d.NeedsUpdate {
+			it.Badge, it.Tone = m.P.T("gui.card.needsUpdate"), theme.Warning
+		}
+		items = append(items, it)
+	}
+	if c := m.status.Copy; c != nil {
+		it := FooterItem{Copy: true, Name: c.Path, FreePct: -1, Badge: m.P.T("gui.card.copy"), Tone: theme.Neutral}
+		if !c.Available {
+			it.Missing, it.Badge, it.Tone = true, m.P.T("gui.card.missing"), theme.Warning
+			it.Last = m.P.T("gui.footerCopyMissing", c.Path)
+		} else {
+			it.Last = m.P.T("gui.lastCopy") + ": " + m.lastText(c.LastCopy)
+			it.Free = m.P.T("gui.free", app.HumanBytes(c.FreeBytes))
+			if c.NeedsUpdate {
+				it.Badge, it.Tone = m.P.T("gui.card.needsUpdate"), theme.Warning
+			}
+		}
+		items = append(items, it)
+	}
+	return items
+}
+
+// lastText is a moment in words, or "never".
+func (m *Model) lastText(t *time.Time) string {
+	if t == nil {
+		return m.P.T("status.never")
+	}
+	return t.Local().Format("2006-01-02 15:04")
+}
+
+// healthTone is the colour of a health badge.
+func healthTone(health string) theme.State {
+	switch volume.Health(health) {
+	case volume.Healthy:
+		return theme.Success
+	case volume.Warning:
+		return theme.Warning
+	case volume.Unhealthy:
+		return theme.Error
+	default:
+		return theme.Neutral
+	}
 }
 
 func (m *Model) footer() string {
@@ -187,7 +267,7 @@ func (m *Model) noteBackup(rep *app.RunReport) {
 // Apply processes one event from "run --json-stream" and returns the new
 // view.
 func (m *Model) Apply(e Event) View {
-	v := View{Progress: -1, Footer: m.footer()}
+	v := m.base()
 	switch e.Event {
 	case "state":
 		switch e.State {
@@ -262,7 +342,7 @@ func (m *Model) result(e Event) View {
 	var rep app.RunReport
 	_ = json.Unmarshal(e.Report, &rep)
 	m.noteBackup(&rep)
-	v := View{Progress: -1, Footer: m.footer()}
+	v := m.base()
 	needsUpdate := false
 	for _, k := range rep.MessageKeys {
 		if k == "msg.needsUpdate" {
@@ -330,7 +410,7 @@ func argString(args []any, i int) string {
 }
 
 func (m *Model) failure(e Event) View {
-	v := View{Progress: -1, Footer: m.footer()}
+	v := m.base()
 	switch e.Key {
 	case "err.noDisk", "err.noDiskAny":
 		v.State, v.Color = StateNoDisk, Neutral

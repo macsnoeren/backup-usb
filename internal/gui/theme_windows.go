@@ -65,6 +65,14 @@ type fontRole struct {
 	role theme.FontRole
 }
 
+// font is the font of a role at the window's DPI; 0 before the first paint.
+func (t *themer) font(r theme.FontRole) win.HFONT {
+	if t.fonts == nil {
+		return 0
+	}
+	return t.fonts.fonts[r]
+}
+
 // role gives a control another font than Body.
 func (t *themer) role(ctl interface{ Hwnd() win.HWND }, r theme.FontRole) {
 	t.roles = append(t.roles, fontRole{ctl, r})

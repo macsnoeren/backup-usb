@@ -443,7 +443,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   pure `ButtonColors(kind, state, palette)` tabeltest. *Klaar als:* bouwt;
   Enter en Escape werken nog in elke dialoog (bestaande handmatige test).
 
-- [ ] **T17.8 Voortgang en schijfkaartjes** Dunne voortgangsbalk in
+- [x] **T17.8 Voortgang en schijfkaartjes** Dunne voortgangsbalk in
   accentkleur (eigen control), draaiende indicator bij onbepaalde voortgang;
   de voettekst wordt een rij kaartjes: per schijf naam, laatste back-up,
   vrije ruimte met balkje, gezondheidsbadge, plus een kaartje voor de kopie.

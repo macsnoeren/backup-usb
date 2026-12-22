@@ -77,8 +77,8 @@ type mainWindow struct {
 	spinning bool
 	head     *ui.Static
 	detail   *ui.Static
-	footer   *ui.Static
-	progress *ui.ProgressBar
+	footer   *footerControl
+	progress *progressControl
 	action   *ui.Button
 	gear     *ui.Button
 	help     *ui.Button
@@ -274,10 +274,11 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 		m.spin++
 		rc := m.cardRect.rect()
 		_ = wnd.Hwnd().InvalidateRect(&rc, false)
+		m.progress.tick()
 	})
-	m.progress = ui.NewProgressBar(wnd, ui.OptsProgressBar().Position(r.Progress.X, r.Progress.Y).Size(r.Progress.W, r.Progress.H).Range(0, 100))
+	m.progress = newProgress(wnd, th, r.Progress, p.T("gui.progress"))
 	m.action = button("", Primary, r.Action, true)
-	m.footer = static("", r.Footer, co.SS_LEFT)
+	m.footer = newFooter(wnd, th, r.Footer)
 	// The banner is hidden until there is an update; the window grows by
 	// bannerHeight when it shows.
 	m.banner = static("", r.Banner, co.SS_LEFT)
@@ -306,7 +307,6 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 		p.Info().PtMinTrackSize = win.POINT{X: int32(w), Y: int32(hh)} //nolint:gosec // pixel counts
 	})
 	th.role(m.head, theme.Heading)
-	th.role(m.footer, theme.Caption)
 	th.role(m.banner, theme.Caption)
 	return m
 }
@@ -324,9 +324,10 @@ func (m *mainWindow) paintCard(hdc win.HDC) {
 	m.card.paint(hdc, m.cardRect)
 }
 
-// animate runs the spinner while the view shows one.
+// animate runs the timer while the view shows a spinner or an
+// indeterminate progress bar.
 func (m *mainWindow) animate(v View) {
-	spin := glyphFor(v.State) == glyph.Spinner
+	spin := glyphFor(v.State) == glyph.Spinner || m.progress.set(v)
 	if spin == m.spinning {
 		return
 	}
@@ -347,8 +348,8 @@ func (m *mainWindow) layout(size win.SIZE) {
 		ctl interface{ Hwnd() win.HWND }
 		rc  Rect
 	}{
-		{m.help, r.Help}, {m.gear, r.Gear}, {m.head, r.Head}, {m.detail, r.Detail}, {m.progress, r.Progress},
-		{m.action, r.Action}, {m.footer, r.Footer}, {m.banner, r.Banner}, {m.bInstall, r.BInstall},
+		{m.help, r.Help}, {m.gear, r.Gear}, {m.head, r.Head}, {m.detail, r.Detail}, {m.progress.ctl, r.Progress},
+		{m.action, r.Action}, {m.footer.ctl, r.Footer}, {m.banner, r.Banner}, {m.bInstall, r.BInstall},
 		{m.bLater, r.BLater}, {m.bSkip, r.BSkip}, {m.bNew, r.BNew},
 	}
 	dwp, err := win.BeginDeferWindowPos(len(places))
@@ -703,9 +704,9 @@ func (m *mainWindow) refresh(start, passive bool) {
 			m.render(v)
 			m.attend(&Attendant{}, res, v)
 		case !StartWhenReady(m.schedule, passive):
-			m.render(View{State: StateNoDisk, Headline: m.p.T("gui.waiting"), Footer: m.model.View().Footer, Progress: -1})
+			m.render(View{State: StateNoDisk, Headline: m.p.T("gui.waiting"), Footer: m.model.View().Footer, Items: m.model.View().Items, Progress: -1})
 		default:
-			m.render(View{State: StateChecking, Headline: m.p.T("gui.checking"), Footer: m.model.View().Footer, Progress: -1})
+			m.render(View{State: StateChecking, Headline: m.p.T("gui.checking"), Footer: m.model.View().Footer, Items: m.model.View().Items, Progress: -1})
 			go m.refresh(true, passive)
 		}
 	})
@@ -777,7 +778,7 @@ func (m *mainWindow) startRun(o runOptions) bool {
 			m.wnd.UiThread(func() {
 				m.model.SetStatus(&st)
 				v := m.lastView
-				v.Footer = m.model.View().Footer
+				v.Footer, v.Items = m.model.View().Footer, m.model.View().Items
 				m.render(v)
 			})
 		}
@@ -827,21 +828,7 @@ func (m *mainWindow) render(v View) {
 	_ = m.head.Hwnd().SetWindowText(v.Headline)
 	_ = m.detail.Hwnd().SetWindowText(v.Detail)
 	if v.Footer != "" {
-		_ = m.footer.Hwnd().SetWindowText(v.Footer)
-	}
-	if v.Progress < 0 {
-		m.progress.Hwnd().ShowWindow(co.SW_HIDE)
-	} else {
-		m.progress.Hwnd().ShowWindow(co.SW_SHOW)
-		m.progress.SetPos(v.Progress)
-		switch v.Color {
-		case Red:
-			m.progress.SetState(co.PBST_ERROR)
-		case Orange:
-			m.progress.SetState(co.PBST_PAUSED)
-		default:
-			m.progress.SetState(co.PBST_NORMAL)
-		}
+		m.footer.set(v.Items, v.Footer)
 	}
 	label := map[Button]string{ButtonCancel: "gui.btn.cancel", ButtonEject: "gui.btn.eject", ButtonDetails: "gui.btn.details", ButtonRetry: "gui.btn.retry"}[v.Button]
 	if label == "" {

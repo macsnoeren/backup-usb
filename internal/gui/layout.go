@@ -102,6 +102,51 @@ func StatusLayout(w, h, dpi int, banner bool) StatusRects {
 	return r
 }
 
+// Sizes of the footer cards at 96 DPI.
+const (
+	footerCardHeight = 68
+	footerCardMin    = 150 // narrower cards go to the next row
+)
+
+// FooterCards places n cards in the footer area: one row of equal
+// widths when they fit, otherwise as many rows as needed. Cards below the
+// area are clipped by the window; the area grows with the window.
+func FooterCards(area Rect, n, dpi int) []Rect {
+	if n <= 0 || area.W <= 0 {
+		return nil
+	}
+	gap, h, minW := theme.Px(theme.Default.Grid, dpi), theme.Px(footerCardHeight, dpi), theme.Px(footerCardMin, dpi)
+	perRow := max(1, min(n, (area.W+gap)/(minW+gap)))
+	w := (area.W - (perRow-1)*gap) / perRow
+	out := make([]Rect, 0, n)
+	for i := 0; i < n; i++ {
+		row, col := i/perRow, i%perRow
+		out = append(out, Rect{area.X + col*(w+gap), area.Y + row*(h+gap), w, h})
+	}
+	return out
+}
+
+// FooterParts are the places inside a footer card.
+type FooterParts struct {
+	Name, Last, Free Rect // the text lines
+	Badge            Rect // the pill at the top right
+	Bar              Rect // the free-space bar along the bottom
+}
+
+// footerParts lays a card of w by h out.
+func footerParts(w, h, dpi int) FooterParts {
+	px := func(v int) int { return theme.Px(v, dpi) }
+	m, line, caption := px(10), px(16), px(14)
+	badgeW, badgeH := px(88), px(18)
+	var p FooterParts
+	p.Badge = Rect{w - m - badgeW, px(8), badgeW, badgeH}
+	p.Name = Rect{m, px(8), p.Badge.X - 2*m, line}
+	p.Last = Rect{m, p.Badge.Bottom(), w - 2*m, caption}
+	p.Bar = Rect{m, h - m - px(4), w - 2*m, px(4)}
+	p.Free = Rect{m, p.Bar.Y - caption, w - 2*m, caption}
+	return p
+}
+
 // visible lists the rectangles that are on screen, for tests and for the
 // window: the banner ones only when the banner shows.
 func (r StatusRects) visible(banner bool) []Rect {
