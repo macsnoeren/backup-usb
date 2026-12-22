@@ -221,8 +221,8 @@ func (o *operator) loadConfig() *config.Config {
 	return cfg
 }
 
-func (o *operator) general(parent ui.Parent) {
-	m := newModal(parent, o.t("gui.tab.general"), 640, 600)
+func (o *operator) general(pg *settingsPage) {
+	m := pg.ctl
 	srcList := listView(m, 10, 10, 620, 130, o.t("gui.tag"), o.t("gui.path"), o.t("gui.exclude"))
 	add := button(m, o.t("gui.addSource"), 10, 148, 140)
 	remove := button(m, o.t("gui.removeSource"), 160, 148, 100)
@@ -276,12 +276,10 @@ func (o *operator) general(parent ui.Parent) {
 			}
 		}
 	}
-	o.watchTimeout(m)
 	m.On().WmCreate(func(_ ui.WmCreate) int {
 		showDropDowns(schedule)
 		fill()
 		fillStart()
-		_ = m.Hwnd().SetTimer(timerOperator, 5000)
 		return 0
 	})
 	schedule.On().CbnSelChange(func() {
@@ -393,7 +391,6 @@ func (o *operator) general(parent ui.Parent) {
 			}
 		}
 	})
-	m.ShowModal()
 }
 
 // --- Disks (T11.7) ---

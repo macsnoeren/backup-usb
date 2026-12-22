@@ -39,8 +39,10 @@ type settingsWindow struct {
 	nav   *ui.Control
 	rects []Rect // of the items, in the navigation's client area
 	pages map[Page]*settingsPage
-	// open holds the sections that still live in a modal of their own;
-	// their page shows a button that opens it.
+	// build makes the controls of a section on its page; open holds the
+	// sections that still live in a modal of their own, whose page shows
+	// a button that opens it.
+	build map[Page]func(pg *settingsPage)
 	open  map[Page]func(parent ui.Parent)
 	sel   int // the selected item
 	hover int // the item under the mouse, or -1
@@ -66,8 +68,9 @@ func (o *operator) settingsAt(start Page) {
 func newSettingsWindow(o *operator, start Page) *settingsWindow {
 	m, th := newModalThemed(o.main.wnd, o.t("gui.settings"), settingsWidth, settingsHeight)
 	sw := &settingsWindow{o: o, wnd: m, th: th, items: NavItems(app.KeysState{}, runtime.GOOS), pages: map[Page]*settingsPage{}, hover: -1, pics: map[navSpec][]byte{}}
+	sw.build = map[Page]func(*settingsPage){PageGeneral: o.general}
 	sw.open = map[Page]func(ui.Parent){
-		PageGeneral: o.general, PageDisks: o.disks, PageKeys: o.keys, PageRestore: o.restore,
+		PageDisks: o.disks, PageKeys: o.keys, PageRestore: o.restore,
 		PageUpdates: o.updates, PageLog: o.logAndLanguage, PageAbout: o.about,
 	}
 	for i, it := range sw.items {
@@ -113,7 +116,18 @@ func (sw *settingsWindow) layout(closeBtn *ui.Button) {
 	if err != nil {
 		return
 	}
-	r := SettingsLayout(int(rc.Right), int(rc.Bottom), h.GetDpiForWindow())
+	// The modal was made with the design size as its window size; grow it
+	// by the frame so the client area gets that size.
+	dpi := h.GetDpiForWindow()
+	wantW, wantH := theme.Px(settingsWidth, dpi), theme.Px(settingsHeight, dpi)
+	if wr, err := h.GetWindowRect(); err == nil && (int(rc.Right) != wantW || int(rc.Bottom) != wantH) {
+		frameW, frameH := int(wr.Right-wr.Left)-int(rc.Right), int(wr.Bottom-wr.Top)-int(rc.Bottom)
+		_ = h.SetWindowPos(win.HWND(0), win.POINT{}, win.SIZE{Cx: int32(wantW + frameW), Cy: int32(wantH + frameH)}, co.SWP_NOMOVE|co.SWP_NOZORDER|co.SWP_NOACTIVATE) //nolint:gosec // pixel counts
+		if rc, err = h.GetClientRect(); err != nil {
+			return
+		}
+	}
+	r := SettingsLayout(int(rc.Right), int(rc.Bottom), dpi)
 	move := func(c interface{ Hwnd() win.HWND }, at Rect) {
 		_ = c.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(at.X), Y: int32(at.Y)}, win.SIZE{Cx: int32(at.W), Cy: int32(at.H)}, co.SWP_NOZORDER|co.SWP_NOACTIVATE) //nolint:gosec // pixel counts
 	}
@@ -134,7 +148,9 @@ func (sw *settingsWindow) newPage(it NavItem, at Rect, visible bool) *settingsPa
 	ctl := ui.NewControl(sw.wnd, ui.OptsControl().Position(at.X, at.Y).Size(at.W, at.H).
 		Style(style).ExStyle(co.WS_EX_LEFT|co.WS_EX_CONTROLPARENT).ClassBrush(0))
 	pg := &settingsPage{ctl: ctl, th: attachTheme(ctl)}
-	if open, ok := sw.open[it.Page]; ok {
+	if build, ok := sw.build[it.Page]; ok {
+		build(pg)
+	} else if open, ok := sw.open[it.Page]; ok {
 		sw.stubPage(pg, it, open)
 	}
 	return pg

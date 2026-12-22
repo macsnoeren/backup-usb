@@ -164,7 +164,7 @@ func (s *shooter) tick() {
 	case "settings":
 		o.settings()
 	case "general":
-		o.general(s.m.wnd)
+		o.settingsAt(PageGeneral)
 	case "disks":
 		o.disks(s.m.wnd)
 	case "keys":

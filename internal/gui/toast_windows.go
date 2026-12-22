@@ -121,12 +121,19 @@ func (s *toastStrip) paint(hdc win.HDC, size Rect) {
 	drawText(hdc, cur.Text, Rect{m, 0, size.W - 2*m, size.H}, s.t.font(theme.Body), badgeText(s.t.p, tone), co.DT_LEFT|co.DT_VCENTER|co.DT_END_ELLIPSIS)
 }
 
-// toast shows a short message in the strip of a window; a window without
-// one (none is expected) falls back to a message box so nothing is lost.
+// toast shows a short message in the strip of a window, or of the window
+// a page sits in; a window without one (none is expected) falls back to
+// a message box so nothing is lost.
 func toast(parent ui.Parent, title, text string, kind ToastKind) {
-	if s, ok := strips[parentHwnd(parent)]; ok {
-		s.show(text, kind)
-		return
+	for h := parentHwnd(parent); h != 0; {
+		if s, ok := strips[h]; ok {
+			s.show(text, kind)
+			return
+		}
+		var err error
+		if h, err = h.GetParent(); err != nil {
+			break
+		}
 	}
 	_, _ = parentHwnd(parent).MessageBox(text, title, co.MB_ICONINFORMATION)
 }
