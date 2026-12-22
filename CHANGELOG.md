@@ -12,6 +12,8 @@ without a section here and uses the section as the release notes.
 
 ## Unreleased
 
+## 1.0.1
+
 ### Changed
 
 - The General settings page shows the source folders over the full width,
