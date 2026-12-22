@@ -205,37 +205,6 @@ func showOperatorLogin(mw *mainWindow) {
 	o.session.End() // a password change replaced the session
 }
 
-// settings is the operator screen: one button per section.
-func (o *operator) settings() {
-	m := newModal(o.main.wnd, o.t("gui.settings"), 320, 340)
-	o.watchTimeout(m)
-	sections := []struct {
-		key string
-		fn  func(ui.Parent)
-	}{
-		{"gui.tab.general", o.general},
-		{"gui.tab.disks", o.disks},
-		{"gui.tab.keys", o.keys},
-		{"gui.tab.restore", o.restore},
-		{"gui.tab.updates", o.updates},
-		{"gui.tab.log", o.logAndLanguage},
-		{"gui.tab.about", o.about},
-		{"gui.tab.help", func(parent ui.Parent) { openManual(parent, o.main.p) }},
-	}
-	for i, s := range sections {
-		s := s
-		b := button(m, o.t(s.key), 20, 15+i*40, 280)
-		b.On().BnClicked(func() {
-			if o.session.Expired() {
-				closeModal(m)
-				return
-			}
-			s.fn(m)
-		})
-	}
-	m.ShowModal()
-}
-
 // about shows the version and the license notice (GPL-3.0-or-later).
 func (o *operator) about(parent ui.Parent) {
 	o.main.showAbout(parent)
