@@ -410,7 +410,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   *Klaar als:* bouwt; donkere en lichte schermafbeeldingen in het
   CI-artefact.
 
-- [ ] **T17.4 Lettertypen** `fonts_windows.go`: Segoe UI Variable met
+- [x] **T17.4 Lettertypen** `fonts_windows.go`: Segoe UI Variable met
   terugval Segoe UI, per rol (kop, tekst, bijschrift, knop) op de DPI van het
   venster, `WM_SETFONT` op elke control, opnieuw bij `WM_DPICHANGED`.
   *Test eerst:* pure `FontSpec(role, dpi)` geeft hoogte, gewicht en naam

@@ -36,6 +36,7 @@ import (
 
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/config"
+	"github.com/macsnoeren/backup-usb/internal/gui/theme"
 	"github.com/macsnoeren/backup-usb/internal/msg"
 	"github.com/macsnoeren/backup-usb/internal/update"
 	"github.com/macsnoeren/backup-usb/internal/week"
@@ -69,6 +70,7 @@ const (
 // mainWindow is the status screen.
 type mainWindow struct {
 	wnd      *ui.Main
+	theme    *themer
 	head     *ui.Static
 	detail   *ui.Static
 	footer   *ui.Static
@@ -231,8 +233,8 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 		}
 	}
 	wnd := ui.NewMain(opts)
-	attachTheme(wnd)
-	m := &mainWindow{wnd: wnd, menu: menu, cli: cli, p: p, auto: o.Auto, settingsOnly: settingsOnly, opts: o, start: tray, model: NewModel(p.Lang, time.Now)}
+	th := attachTheme(wnd)
+	m := &mainWindow{wnd: wnd, theme: th, menu: menu, cli: cli, p: p, auto: o.Auto, settingsOnly: settingsOnly, opts: o, start: tray, model: NewModel(p.Lang, time.Now)}
 	m.gear = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.btn.settings")).Position(ui.Dpi(510, 8)).Width(ui.DpiX(36)))
 	m.help = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.btn.help")).Position(ui.Dpi(470, 8)).Width(ui.DpiX(36)))
 	m.help.On().BnClicked(func() { openManual(m.wnd, p) })
@@ -248,6 +250,9 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 	m.bLater = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.update.later")).Position(ui.Dpi(130, windowHeight-4)).Width(ui.DpiX(80)))
 	m.bSkip = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.update.skip")).Position(ui.Dpi(220, windowHeight-4)).Width(ui.DpiX(150)))
 	m.bNew = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.update.whatsNew")).Position(ui.Dpi(380, windowHeight-4)).Width(ui.DpiX(130)))
+	th.role(m.head, theme.Heading)
+	th.role(m.footer, theme.Caption)
+	th.role(m.banner, theme.Caption)
 	return m
 }
 

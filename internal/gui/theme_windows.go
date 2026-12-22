@@ -38,12 +38,53 @@ var forcedPalette *theme.Palette
 
 // themer paints one window (the main window or a modal) in the palette:
 // the background, the text of labels, the dark title bar and the rounded
-// corners. It follows a theme change while the window is open.
+// corners, and gives every control the font of its role at the window's
+// DPI. It follows a theme change and a DPI change while the window is
+// open.
 type themer struct {
 	hwnd  func() win.HWND
 	p     theme.Palette
 	brush win.HBRUSH // the background; 0 in high contrast
 	dwm   bool       // the window attributes were set
+	fonts *fontSet
+	old   []*fontSet // fonts of earlier DPIs, freed with the window
+	// roles are the controls with another font than Body: the heading,
+	// captions and buttons; set with role before the window is created.
+	roles []fontRole
+	// onDPI runs after the fonts changed for a new DPI (the layout).
+	onDPI func(dpi int, suggested *win.RECT)
+}
+
+type fontRole struct {
+	ctl  interface{ Hwnd() win.HWND }
+	role theme.FontRole
+}
+
+// role gives a control another font than Body.
+func (t *themer) role(ctl interface{ Hwnd() win.HWND }, r theme.FontRole) {
+	t.roles = append(t.roles, fontRole{ctl, r})
+}
+
+// applyFonts gives every child its font: Body, Button for buttons, and
+// the registered roles.
+func (t *themer) applyFonts(dpi int) {
+	if t.fonts != nil {
+		if t.fonts.dpi == dpi {
+			return
+		}
+		t.old = append(t.old, t.fonts) // controls may still reference them
+	}
+	t.fonts = newFontSet(dpi)
+	for _, h := range t.hwnd().EnumChildWindows() {
+		role := theme.Body
+		if class, err := h.GetClassName(); err == nil && class == "Button" {
+			role = theme.Button
+		}
+		t.fonts.apply(h, role)
+	}
+	for _, r := range t.roles {
+		t.fonts.apply(r.ctl.Hwnd(), r.role)
+	}
 }
 
 // attachTheme registers the paint handlers on a window that is not yet
@@ -57,6 +98,7 @@ func attachTheme(w interface {
 	w.On().WmEraseBkgnd(func(p ui.WmEraseBkgnd) int {
 		if !t.dwm {
 			t.applyDwm()
+			t.applyFonts(t.hwnd().GetDpiForWindow())
 		}
 		if t.brush == 0 {
 			return int(t.hwnd().DefWindowProc(p.Raw.Msg, p.Raw.WParam, p.Raw.LParam))
@@ -85,7 +127,15 @@ func attachTheme(w interface {
 		refresh()
 		return 0
 	})
-	w.On().WmNcDestroy(t.free)
+	w.On().Wm(co.WM_DPICHANGED, func(p ui.Wm) uintptr {
+		dpi := int(p.WParam.LoWord())
+		t.applyFonts(dpi)
+		if t.onDPI != nil {
+			t.onDPI(dpi, (*win.RECT)(unsafe.Add(unsafe.Pointer(nil), uintptr(p.LParam)))) //nolint:gosec // Win32 message parameter
+		}
+		return 0
+	})
+	w.On().WmNcDestroy(t.freeAll)
 	return t
 }
 
@@ -98,11 +148,23 @@ func (t *themer) set(p theme.Palette) {
 	}
 }
 
+// free deletes the brush; the fonts go with the window (freeAll).
 func (t *themer) free() {
 	if t.brush != 0 {
 		_ = t.brush.DeleteObject()
 		t.brush = 0
 	}
+}
+
+// freeAll frees the brush and every font set, when the window is gone.
+func (t *themer) freeAll() {
+	t.free()
+	for _, fs := range append(t.old, t.fonts) {
+		if fs != nil {
+			fs.free()
+		}
+	}
+	t.fonts, t.old = nil, nil
 }
 
 // applyDwm sets the title bar colour and the corners. Windows 10 does not
