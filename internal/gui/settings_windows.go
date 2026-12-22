@@ -50,10 +50,12 @@ type settingsWindow struct {
 	pics  map[navSpec][]byte
 }
 
-// settingsPage is the child window of one section.
+// settingsPage is the child window of one section; win is the settings
+// window, the owner of the dialogs a section opens.
 type settingsPage struct {
 	ctl *ui.Control
 	th  *themer
+	win *ui.Modal
 }
 
 // settings opens the settings window on the first page.
@@ -68,9 +70,8 @@ func (o *operator) settingsAt(start Page) {
 func newSettingsWindow(o *operator, start Page) *settingsWindow {
 	m, th := newModalThemed(o.main.wnd, o.t("gui.settings"), settingsWidth, settingsHeight)
 	sw := &settingsWindow{o: o, wnd: m, th: th, items: NavItems(app.KeysState{}, runtime.GOOS), pages: map[Page]*settingsPage{}, hover: -1, pics: map[navSpec][]byte{}}
-	sw.build = map[Page]func(*settingsPage){PageGeneral: o.general, PageDisks: o.disks}
-	sw.open = map[Page]func(ui.Parent){
-		PageKeys: o.keys, PageRestore: o.restore,
+	sw.build = map[Page]func(*settingsPage){PageGeneral: o.general, PageDisks: o.disks, PageKeys: o.keys}
+	sw.open = map[Page]func(ui.Parent){ PageRestore: o.restore,
 		PageUpdates: o.updates, PageLog: o.logAndLanguage, PageAbout: o.about,
 	}
 	for i, it := range sw.items {
@@ -147,7 +148,7 @@ func (sw *settingsWindow) newPage(it NavItem, at Rect, visible bool) *settingsPa
 	}
 	ctl := ui.NewControl(sw.wnd, ui.OptsControl().Position(at.X, at.Y).Size(at.W, at.H).
 		Style(style).ExStyle(co.WS_EX_LEFT|co.WS_EX_CONTROLPARENT).ClassBrush(0))
-	pg := &settingsPage{ctl: ctl, th: attachTheme(ctl)}
+	pg := &settingsPage{ctl: ctl, th: attachTheme(ctl), win: sw.wnd}
 	if build, ok := sw.build[it.Page]; ok {
 		build(pg)
 	} else if open, ok := sw.open[it.Page]; ok {

@@ -332,7 +332,7 @@ func (o *operator) general(pg *settingsPage) {
 		fill()
 	}
 	pickCopy.On().BnClicked(func() {
-		if dir := pickFolder(uintptr(m.Hwnd()), o.t("gui.copyPick")); dir != "" {
+		if dir := pickFolder(uintptr(pg.win.Hwnd()), o.t("gui.copyPick")); dir != "" {
 			setCopy(dir)
 		}
 	})
@@ -355,11 +355,11 @@ func (o *operator) general(pg *settingsPage) {
 		}
 	})
 	add.On().BnClicked(func() {
-		dir := pickFolder(uintptr(m.Hwnd()), o.t("gui.addSource"))
+		dir := pickFolder(uintptr(pg.win.Hwnd()), o.t("gui.addSource"))
 		if dir == "" {
 			return
 		}
-		tag, ok := askText(m, o.t("gui.addSource"), o.t("gui.tag"), filepath.Base(dir), o.t)
+		tag, ok := askText(pg.win, o.t("gui.addSource"), o.t("gui.tag"), filepath.Base(dir), o.t)
 		if !ok {
 			return
 		}
@@ -510,15 +510,14 @@ func (o *operator) breakglassScreen(parent ui.Parent, file string) {
 	m.ShowModal()
 }
 
-func (o *operator) keys(parent ui.Parent) {
-	m := newModal(parent, o.t("gui.tab.keys"), 320, 180)
-	o.watchTimeout(m)
+func (o *operator) keys(pg *settingsPage) {
+	m := pg.ctl
 	// Making the keys happens before there is a password: see firstSetup.
 	passwd := button(m, o.t("gui.changePassword"), 20, 15, 280)
 	rotate := button(m, o.t("gui.rotateKey"), 20, 55, 280)
 	update := button(m, o.t("gui.updateDisk"), 20, 95, 280)
 	passwd.On().BnClicked(func() {
-		pw := o.askNewPassword(m)
+		pw := o.askNewPassword(pg.win)
 		if pw == nil {
 			return
 		}
@@ -564,7 +563,6 @@ func (o *operator) keys(parent ui.Parent) {
 			toast(m, o.t("gui.title"), strings.Join(done, " · "), ToastInfo)
 		}
 	})
-	m.ShowModal()
 }
 
 // --- Browse and restore (T11.10) ---
