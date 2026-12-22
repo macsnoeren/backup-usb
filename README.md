@@ -246,6 +246,31 @@ command line: `usb-backup-cli update check`, `update download` (Windows) and
 `update verify SHA256SUMS SHA256SUMS.ed25519`. Offline, or when GitHub limits
 requests, the program stays quiet and only writes a line in the log.
 
+What exactly happens:
+
+- The automatic check runs at most once every 24 hours, and not while a
+  backup runs; `update check` by hand always asks. The request goes to
+  `api.github.com/repos/<owner>/<repo>/releases/latest` over https with
+  `User-Agent: usb-backup/<version>`; that version number is the only thing
+  it tells GitHub. Pre-releases are not offered, and a development build
+  (`dev`, `-dirty`) is never offered an update.
+- The result is remembered in `usb-backup.update.json` next to the log. The
+  file is not signed and is treated as untrusted: a damaged one is ignored.
+- *Install* first fetches `SHA256SUMS` and `SHA256SUMS.ed25519` (small),
+  checks the signature against the keys built into the program, and only
+  then downloads `USB-Backup-Setup.exe` to `%LOCALAPPDATA%\USB
+  Backup\updates\`, as a `.part` file, at most 200 MiB and exactly the
+  announced size. The checksum is compared before the file gets its name,
+  and once more on the open file just before it is started, so it cannot
+  be swapped in between.
+- The setup asks for an administrator itself (UAC) and keeps settings,
+  disks and keys. Every user may start an update; only the operator can
+  switch the check off or change the repository, because those are signed
+  settings. The window does not restart on its own afterwards; the last
+  page of the setup offers that.
+- There is no setup for Windows on ARM, and on Linux the package manager
+  installs; there the program only names the version and the release page.
+
 ## 4. Restore files
 
 ### With the window
@@ -437,8 +462,11 @@ On the computer: `C:\ProgramData\USB Backup\` or `/etc/usb-backup/`
 (`~/.config/usb-backup/` without root) holds `usb-backup.json` (settings),
 `usb-backup.disks.json` (registrations), both with `.sig` signatures,
 `usb-backup.recipients` (public keys), `usb-backup.signing.pub` and the log
-(`logs\` on Windows). The vault `recovery.vault` is per user in
-`%APPDATA%\USB Backup\` or `~/.config/usb-backup/`.
+(`logs\` on Windows), with `usb-backup.update.json`, the result of the last
+update check, next to the log. The vault `recovery.vault` is per user in
+`%APPDATA%\USB Backup\` or `~/.config/usb-backup/`. Downloaded setups go to
+`%LOCALAPPDATA%\USB Backup\updates\` as `USB-Backup-Setup-<version>.exe`;
+the next download removes the setups of other versions and a stale `.part`.
 
 ## 9. Building and testing
 
@@ -505,6 +533,49 @@ To check a download by hand: `usb-backup-cli update verify SHA256SUMS
 SHA256SUMS.ed25519 v1.2.3` (the tag of the release the files came from; it
 is refused when the signature is for another release), then `sha256sum -c
 SHA256SUMS` (or `certutil -hashfile` on Windows).
+
+### How it is built
+
+A few rules hold the project together; the design (`docs/DESIGN.md`) spells
+them out.
+
+- **The command line does all the work.** The window starts
+  `usb-backup-cli` as a child process with `--json-stream` and only shows
+  what comes back. Everything the window can do, the command line can do
+  too, and the window checks at start-up that both have the same version.
+  Network access, checking and installing updates included, lives in the
+  command line (`internal/update`, the `update` command).
+- **Settings are signed by the operator** (Ed25519, `internal/sign`), so a
+  new setting is automatically one that only the administrator can change.
+  Everything that comes from a USB disk, the network or an unsigned state
+  file is untrusted: sizes are bounded, signatures are checked before data
+  is used, files are written as `.part`, verified and then renamed.
+- **Few dependencies, no cgo**: the standard library, `filippo.io/age` and
+  windigo for the window. That is why the program checks the release with a
+  second, plain Ed25519 signature (`SHA256SUMS.ed25519`) instead of the
+  cosign signature, which would need the Sigstore libraries; the public keys
+  are built in and the same primitive already signs settings and disk
+  registrations.
+- **The window is a plain Win32 window**, drawn with GDI through windigo: no
+  WebView2 or other HTML layer, no custom title bar, no other GUI library,
+  no animation besides the busy indicator. It follows the light or dark
+  theme and the accent colour of Windows, uses the system fonts on a fixed
+  type scale and an 8 px grid, scales with the DPI of the screen, and uses
+  only system colours in a contrast theme. Rounded corners and the dark
+  title bar come from DWM and exist on Windows 11 only; on Windows 10 the
+  window is flat. The settings are one window with navigation on the left;
+  only questions (password, folder, confirmation) are still dialogs.
+- **Everything that calculates is pure Go, tested on Linux**: themes,
+  layout as a function of width, height and DPI, icons (golden PNGs),
+  the state machines of the status screen, the toasts and the setup wizard.
+  The windows themselves are only compiled on Linux; a test build (tag
+  `fakes`) with `USB_BACKUP_SCREENSHOTS` plays every screen with a stand-in
+  for the command line and makes the pictures of the manual, which the CI
+  does on Windows (`make screenshots`). A test keeps that list of screens
+  equal to the pictures in `docs/manual/manual.md`.
+- **Fakes only in test builds**: fake disks, a fake clock and a fake release
+  server (`USB_BACKUP_FAKE_*`) exist only with the build tag `fakes`, never
+  in a release.
 
 Design and build plan (in Dutch): `docs/DESIGN.md`, `docs/tasks.md`.
 Security reviews: `docs/security-review.md`. Checks that need real hardware
