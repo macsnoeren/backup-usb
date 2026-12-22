@@ -25,7 +25,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/macsnoeren/backup-usb/internal/sign"
 	"github.com/macsnoeren/backup-usb/internal/testutil"
 	"github.com/macsnoeren/backup-usb/internal/update"
 )
@@ -40,7 +39,7 @@ func TestUpdateVerify(t *testing.T) {
 	sums := filepath.Join(dir, "SHA256SUMS")
 	sig := sums + update.SigSuffix
 	content := []byte(strings.Repeat("ab", 32) + "  USB-Backup-Setup.exe\n")
-	sigFile, err := sign.SigFile(priv, sign.PurposeRelease, content)
+	sigFile, err := update.SignSums(priv, "v0.4.0", content)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,12 +57,19 @@ func TestUpdateVerify(t *testing.T) {
 	t.Cleanup(func() { update.PublicKeys = old })
 
 	out, _ := w.mustRun(0, "update", "verify", sums, sig)
-	if !strings.Contains(out, "valid") || !strings.Contains(out, "1 files") {
+	if !strings.Contains(out, "valid for release v0.4.0") || !strings.Contains(out, "1 files") {
 		t.Fatalf("text: %s", out)
 	}
 	out, _ = w.mustRun(0, "update", "verify", sums, sig, "--json")
-	if !strings.Contains(out, `"signature": "ok"`) {
+	if !strings.Contains(out, `"signature": "ok"`) || !strings.Contains(out, `"version": "v0.4.0"`) {
 		t.Fatalf("json: %s", out)
+	}
+	// With the release the files were published under: the same release
+	// passes, another is refused (an old release under a new tag).
+	w.mustRun(0, "update", "verify", sums, sig, "v0.4.0")
+	w.mustRun(0, "update", "verify", sums, sig, "0.4.0")
+	if code, _, errOut := w.run("update", "verify", sums, sig, "v0.5.0"); code != ExitVerify || !strings.Contains(errOut, "another release") {
+		t.Fatalf("other release: exit %d %s", code, errOut)
 	}
 
 	// One changed character in the sums: refused with exit 12.
@@ -73,7 +79,7 @@ func TestUpdateVerify(t *testing.T) {
 		t.Fatalf("changed: exit %d %s", code, errOut)
 	}
 	// A signature by another key.
-	otherSig, _ := sign.SigFile(ed25519.NewKeyFromSeed(testutil.TestSigningSeed(t, "signing-other")), sign.PurposeRelease, content)
+	otherSig, _ := update.SignSums(ed25519.NewKeyFromSeed(testutil.TestSigningSeed(t, "signing-other")), "v0.4.0", content)
 	testutil.WriteFile(t, dir, "other.sig", string(otherSig))
 	if code, _, _ := w.run("update", "verify", sums, filepath.Join(dir, "other.sig")); code != ExitVerify {
 		t.Fatalf("other key: exit %d", code)
@@ -82,13 +88,16 @@ func TestUpdateVerify(t *testing.T) {
 	if code, _, _ := w.run("update", "verify", sums); code != ExitUsage {
 		t.Fatalf("one argument: exit %d", code)
 	}
+	if code, _, _ := w.run("update", "verify", sums, sig, "v0.4.0", "extra"); code != ExitUsage {
+		t.Fatalf("four arguments: exit %d", code)
+	}
 	if code, _, _ := w.run("update", "verify", sums, filepath.Join(dir, "missing")); code != ExitIO {
 		t.Fatalf("missing: exit %d", code)
 	}
 	// A signed file that is not a checksum list is refused after the
 	// signature check.
 	junk := []byte("hello\n")
-	junkSig, _ := sign.SigFile(priv, sign.PurposeRelease, junk)
+	junkSig, _ := update.SignSums(priv, "v0.4.0", junk)
 	testutil.WriteFile(t, dir, "junk", string(junk))
 	testutil.WriteFile(t, dir, "junk.sig", string(junkSig))
 	if code, _, errOut := w.run("update", "verify", filepath.Join(dir, "junk"), filepath.Join(dir, "junk.sig")); code != ExitVerify || !strings.Contains(errOut, "checksum") {

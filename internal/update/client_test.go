@@ -162,15 +162,14 @@ func TestCheckErrors(t *testing.T) {
 		status int
 		body   string
 		err    error
-		quiet  bool
 	}{
-		{"rate limited 403", 403, `{"message":"rate limit"}`, ErrRateLimited, true},
-		{"rate limited 429", 429, ``, ErrRateLimited, true},
-		{"no release", 404, `{"message":"Not Found"}`, ErrNoRelease, true},
-		{"server error", 500, ``, ErrHTTP, false},
-		{"malformed", 200, `{"tag_name": "v9.9.9", "html_url": "https://github.com/a/b", "assets": [{"name": "../x"}]}`, ErrBadRelease, false},
-		{"not json", 200, `<html>`, ErrBadRelease, false},
-		{"too large", 200, strings.Repeat(" ", MaxReleaseJSON+1), ErrTooLarge, false},
+		{"rate limited 403", 403, `{"message":"rate limit"}`, ErrRateLimited},
+		{"rate limited 429", 429, ``, ErrRateLimited},
+		{"no release", 404, `{"message":"Not Found"}`, ErrNoRelease},
+		{"server error", 500, ``, ErrHTTP},
+		{"malformed", 200, `{"tag_name": "v9.9.9", "html_url": "https://github.com/a/b", "assets": [{"name": "../x"}]}`, ErrBadRelease},
+		{"not json", 200, `<html>`, ErrBadRelease},
+		{"too large", 200, strings.Repeat(" ", MaxReleaseJSON+1), ErrTooLarge},
 	}
 	for _, tt := range tests {
 		f, srv := newFake(t, []byte(tt.body))
@@ -180,8 +179,8 @@ func TestCheckErrors(t *testing.T) {
 		if !errors.Is(err, tt.err) {
 			t.Errorf("%s: err = %v, want %v", tt.name, err, tt.err)
 		}
-		if Quiet(err) != tt.quiet {
-			t.Errorf("%s: Quiet = %v", tt.name, Quiet(err))
+		if len(err.Error()) > 300 {
+			t.Errorf("%s: error repeats the answer: %d bytes", tt.name, len(err.Error()))
 		}
 		if st.Latest != "v0.2.0" || !st.LastCheck.IsZero() {
 			t.Errorf("%s: state changed on error: %+v", tt.name, st)
@@ -208,18 +207,42 @@ func TestCheckRedirectToForeignHostRefused(t *testing.T) {
 	}
 }
 
-func TestCheckOfflineIsQuiet(t *testing.T) {
+func TestCheckOfflineAndTimeout(t *testing.T) {
 	_, srv := newFake(t, nil)
 	srv.Close()
 	var st State
-	_, err := testClient(srv.URL).Check(context.Background(), "v0.3.0", &st)
-	if err == nil || !Quiet(err) {
-		t.Fatalf("offline: %v", err)
+	if _, err := testClient(srv.URL).Check(context.Background(), "v0.3.0", &st); err == nil {
+		t.Fatal("offline: no error")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
 	defer cancel()
-	_, err = testClient("https://api.github.com/repos/a/b/releases/latest").Check(ctx, "v0.3.0", &st)
-	if err == nil || !Quiet(err) {
+	_, err := testClient("https://api.github.com/repos/a/b/releases/latest").Check(ctx, "v0.3.0", &st)
+	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("timeout: %v", err)
+	}
+	if !st.LastCheck.IsZero() {
+		t.Fatal("state changed on error")
+	}
+}
+
+// An ETag that would not fit the state file is forgotten; the check
+// itself succeeds and the state can be saved.
+func TestCheckLongETagForgotten(t *testing.T) {
+	f, srv := newFake(t, golden(t))
+	f.etag = `"` + strings.Repeat("e", MaxETag) + `"`
+	var st State
+	res, err := testClient(srv.URL).Check(context.Background(), "v0.3.0", &st)
+	if err != nil || !res.Available {
+		t.Fatalf("check: %+v %v", res, err)
+	}
+	if st.ETag != "" || st.Latest != "v0.4.0" {
+		t.Fatalf("state: %+v", st)
+	}
+	if err := SaveState(t.TempDir(), st); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	f.etag = `"short"`
+	if _, err := testClient(srv.URL).Check(context.Background(), "v0.3.0", &st); err != nil || st.ETag != `"short"` {
+		t.Fatalf("short etag: %q %v", st.ETag, err)
 	}
 }

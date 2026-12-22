@@ -479,19 +479,24 @@ keys in `internal/update/pubkeys.go` before it installs an update, so a
 release needs the owner's key. Once, on a trusted computer:
 
 1. `go run ./scripts/genreleasekey -out ~/usb-backup-release.seed` writes the
-   secret seed (hex, mode 0600) and prints the public key. Keep the seed in a
-   password manager and delete the file afterwards; it is never printed again.
+   secret seed (hex, mode 0600; run it on Linux or macOS, where that mode
+   means something) and prints the public key. Keep the seed in a password
+   manager and delete the file afterwards; it is never printed again.
 2. Put the public key in `internal/update/pubkeys.go` and commit.
 3. On GitHub: *Settings → Secrets and variables → Actions → New repository
    secret*, name `RELEASE_SIGNING_SEED`, value the hex line. The workflow
-   passes it only as an environment variable to `scripts/signrelease`; the
-   release fails when it is missing.
+   passes it only as an environment variable to `scripts/signrelease`, and
+   checks first that its public key is in `pubkeys.go`; the release fails
+   when the secret is missing or belongs to another key. The signature also
+   names the release (GoReleaser passes the tag), so the files of an old
+   release cannot be re-published as a new one.
 4. To rotate: add the new key to the list first, release, and remove the old
    key only when no supported version needs it any more.
 
 To check a download by hand: `usb-backup-cli update verify SHA256SUMS
-SHA256SUMS.ed25519`, then `sha256sum -c SHA256SUMS` (or `certutil -hashfile`
-on Windows).
+SHA256SUMS.ed25519 v1.2.3` (the tag of the release the files came from; it
+is refused when the signature is for another release), then `sha256sum -c
+SHA256SUMS` (or `certutil -hashfile` on Windows).
 
 Design and build plan (in Dutch): `docs/DESIGN.md`, `docs/tasks.md`.
 Security reviews: `docs/security-review.md`. Checks that need real hardware

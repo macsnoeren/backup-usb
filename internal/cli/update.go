@@ -167,20 +167,27 @@ func cmdUpdateCheck(c *ctx, args []string) error {
 }
 
 // updateErr maps a failed check or download to an exit code: a refused
-// answer, a bad signature or hash is a verification failure (12), anything
-// else an I/O (network) error (11).
+// answer, a bad signature or hash is a verification failure (12); a bad
+// status, an oversized answer and anything else from the network is an
+// I/O error (11).
 func updateErr(err error) error {
 	switch {
-	case errors.Is(err, update.ErrReleaseSignature), errors.Is(err, update.ErrBadSums):
+	case errors.Is(err, update.ErrReleaseSignature):
 		return app.Errorf(app.KindVerify, err, "update.badSignature")
+	case errors.Is(err, update.ErrWrongVersion):
+		return app.Errorf(app.KindVerify, err, "update.wrongVersion")
+	case errors.Is(err, update.ErrBadSums):
+		return app.Errorf(app.KindVerify, err, "update.badSums")
 	case errors.Is(err, update.ErrNoReleaseKey):
 		return app.Errorf(app.KindVerify, err, "update.noKey")
 	case errors.Is(err, update.ErrHashMismatch), errors.Is(err, update.ErrSizeMismatch):
 		return app.Errorf(app.KindVerify, err, "update.badDownload")
 	case errors.Is(err, update.ErrNoSetup):
 		return app.Errorf(app.KindIO, err, "update.noSetup")
-	case errors.Is(err, update.ErrBadRelease), errors.Is(err, update.ErrBadHost), errors.Is(err, update.ErrTooLarge), errors.Is(err, update.ErrHTTP):
+	case errors.Is(err, update.ErrBadRelease), errors.Is(err, update.ErrBadHost):
 		return app.Errorf(app.KindVerify, err, "update.badAnswer")
+	case errors.Is(err, update.ErrTooLarge), errors.Is(err, update.ErrHTTP):
+		return app.Errorf(app.KindIO, err, "update.badAnswer")
 	case errors.Is(err, update.ErrRateLimited):
 		return app.Errorf(app.KindIO, err, "update.rateLimited")
 	case errors.Is(err, update.ErrNoRelease):
@@ -294,7 +301,9 @@ func cmdUpdateDownload(c *ctx, args []string) error {
 }
 
 // cmdUpdateVerify checks a downloaded SHA256SUMS against its .ed25519
-// signature with the release keys of this build. It needs no settings.
+// signature with the release keys of this build, and prints the release
+// the signature is for; with a version that must be the release. It needs
+// no settings.
 func cmdUpdateVerify(c *ctx, args []string) error {
 	fs := c.newFlags("update verify")
 	asJSON := fs.Bool("json", false, "print the result as JSON")
@@ -302,8 +311,12 @@ func cmdUpdateVerify(c *ctx, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(pos) != 2 {
-		return usageErr("usage: update verify <SHA256SUMS> <SHA256SUMS.ed25519>")
+	if len(pos) != 2 && len(pos) != 3 {
+		return usageErr("usage: update verify <SHA256SUMS> <SHA256SUMS.ed25519> [version]")
+	}
+	version := ""
+	if len(pos) == 3 {
+		version = pos[2]
 	}
 	sums, err := config.ReadLimited(pos[0], update.MaxSums)
 	if err != nil {
@@ -313,20 +326,18 @@ func cmdUpdateVerify(c *ctx, args []string) error {
 	if err != nil {
 		return app.Errorf(app.KindIO, err, "err.read")
 	}
-	if err := update.VerifySums(sums, sig, update.ReleaseKeys()); err != nil {
-		if errors.Is(err, update.ErrNoReleaseKey) {
-			return app.Errorf(app.KindVerify, err, "update.noKey")
-		}
-		return app.Errorf(app.KindVerify, err, "update.badSignature")
+	signed, err := update.VerifySums(sums, sig, update.ReleaseKeys(), version)
+	if err != nil {
+		return updateErr(err)
 	}
 	entries, err := update.ParseSums(sums)
 	if err != nil {
 		return app.Errorf(app.KindVerify, err, "update.badSums")
 	}
 	if *asJSON {
-		return writeJSON(c.env.Stdout, map[string]any{"signature": "ok", "files": len(entries)})
+		return writeJSON(c.env.Stdout, map[string]any{"signature": "ok", "version": signed, "files": len(entries)})
 	}
-	fmt.Fprintln(c.env.Stdout, c.p.T("update.signatureOK", len(entries)))
+	fmt.Fprintln(c.env.Stdout, c.p.T("update.signatureOK", signed, len(entries)))
 	return nil
 }
 

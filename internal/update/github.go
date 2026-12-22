@@ -118,7 +118,7 @@ func ParseRelease(data []byte) (Release, error) {
 	}
 	v, err := Parse(g.TagName)
 	if err != nil {
-		return Release{}, fmt.Errorf("%w: tag %q", ErrBadRelease, g.TagName)
+		return Release{}, fmt.Errorf("%w: tag %q", ErrBadRelease, truncate(g.TagName, maxEcho))
 	}
 	if err := CheckURL(g.HTMLURL); err != nil {
 		return Release{}, fmt.Errorf("release page: %w", err)
@@ -137,7 +137,7 @@ func ParseRelease(data []byte) (Release, error) {
 	seen := make(map[string]bool, len(g.Assets))
 	for _, a := range g.Assets {
 		if !validAssetName(a.Name) {
-			return Release{}, fmt.Errorf("%w: asset name %q", ErrBadRelease, a.Name)
+			return Release{}, fmt.Errorf("%w: asset name %q", ErrBadRelease, truncate(a.Name, maxEcho))
 		}
 		if seen[a.Name] {
 			return Release{}, fmt.Errorf("%w: asset %q twice", ErrBadRelease, a.Name)
@@ -166,6 +166,10 @@ func validAssetName(name string) bool {
 	return !strings.ContainsAny(name, `/\:*?"<>|`)
 }
 
+// maxEcho bounds how much of an untrusted string an error message or log
+// line repeats.
+const maxEcho = 64
+
 func truncate(s string, n int) string {
 	if len(s) <= n {
 		return s
@@ -188,8 +192,8 @@ func AllowInsecureLoopback() { insecureLoopback = true }
 // the remembered state.
 func CheckURL(raw string) error {
 	for i := 0; i < len(raw); i++ {
-		if raw[i] <= 0x20 || raw[i] >= 0x7f {
-			return fmt.Errorf("%w: %q", ErrBadHost, raw)
+		if raw[i] <= 0x20 || raw[i] >= 0x7f || strings.IndexByte(urlRefused, raw[i]) >= 0 {
+			return fmt.Errorf("%w: %q", ErrBadHost, truncate(raw, maxEcho))
 		}
 	}
 	u, err := url.Parse(raw)
@@ -202,10 +206,14 @@ func CheckURL(raw string) error {
 		}
 	}
 	if u.Scheme != "https" || u.User != nil || u.Port() != "" || u.Host == "" || u.Host != u.Hostname() {
-		return fmt.Errorf("%w: %q", ErrBadHost, raw)
+		return fmt.Errorf("%w: %q", ErrBadHost, truncate(raw, maxEcho))
 	}
 	if !allowedHosts[u.Host] {
-		return fmt.Errorf("%w: %q", ErrBadHost, raw)
+		return fmt.Errorf("%w: %q", ErrBadHost, truncate(raw, maxEcho))
 	}
 	return nil
 }
+
+// urlRefused are printable characters that never occur in a GitHub URL
+// and could confuse a program the URL is handed to (the browser command).
+const urlRefused = "\"'<>\\^`{|}"

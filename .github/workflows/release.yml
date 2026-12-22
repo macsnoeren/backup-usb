@@ -164,6 +164,12 @@ jobs:
             { echo "::error::the secret RELEASE_SIGNING_SEED is not set; make the key with scripts/genreleasekey (see README, Releasing)"; exit 1; }
           grep -Eq '"[0-9a-f]{64}"' internal/update/pubkeys.go ||
             { echo "::error::internal/update/pubkeys.go has no public key; the updater could not verify this release"; exit 1; }
+          # The seed must belong to one of the built-in keys, or the updater
+          # would refuse this release while the workflow succeeded.
+          PUB=$(go run ./scripts/signrelease -pubkey) ||
+            { echo "::error::the secret RELEASE_SIGNING_SEED is not a valid seed"; exit 1; }
+          grep -Fq "\"$PUB\"" internal/update/pubkeys.go ||
+            { echo "::error::the public key of RELEASE_SIGNING_SEED is not in internal/update/pubkeys.go"; exit 1; }
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser

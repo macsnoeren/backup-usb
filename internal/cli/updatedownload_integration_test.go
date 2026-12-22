@@ -32,7 +32,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/macsnoeren/backup-usb/internal/sign"
 	"github.com/macsnoeren/backup-usb/internal/testutil"
 	"github.com/macsnoeren/backup-usb/internal/update"
 )
@@ -79,7 +78,7 @@ func downloadWorld(t *testing.T) (*world, *fullRelease, string) {
 	setup := []byte(strings.Repeat("MZ", 50000))
 	sum := sha256.Sum256(setup)
 	sums := []byte(hex.EncodeToString(sum[:]) + "  " + update.SetupName + "\n")
-	sig, err := sign.SigFile(priv, sign.PurposeRelease, sums)
+	sig, err := update.SignSums(priv, "v0.4.0", sums)
 	if err != nil {
 		t.Fatal(err)
 	}

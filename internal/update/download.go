@@ -32,6 +32,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/macsnoeren/backup-usb/internal/fsx"
 )
@@ -118,7 +120,8 @@ func (d *Downloader) Download(ctx context.Context, st State) (Downloaded, error)
 	if err != nil {
 		return Downloaded{}, fmt.Errorf("%s: %w", SumsSigName, err)
 	}
-	if err := VerifySums(sums, sig, d.Keys); err != nil {
+	// The signature must name the release the files are served under.
+	if _, err := VerifySums(sums, sig, d.Keys, v.String()); err != nil {
 		return Downloaded{}, err
 	}
 	entries, err := ParseSums(sums)
@@ -228,7 +231,20 @@ func reuse(root *os.Root, name string, want []byte, size int64) bool {
 // fetchSetup streams the setup to name+".part" and renames it when size
 // and hash are right.
 func (d *Downloader) fetchSetup(ctx context.Context, root *os.Root, name string, a Asset, want []byte) (err error) {
-	resp, err := d.Client.get(ctx, a.URL, "", "application/octet-stream")
+	// The body has no overall limit but the size: a slow line may take as
+	// long as it needs, as long as data keeps coming.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stall := d.Client.stall()
+	var stalled atomic.Bool
+	watchdog := time.AfterFunc(stall, func() { stalled.Store(true); cancel() })
+	defer watchdog.Stop()
+	defer func() {
+		if err != nil && stalled.Load() {
+			err = fmt.Errorf("read setup: no data for %s: %w", stall, context.DeadlineExceeded)
+		}
+	}()
+	resp, err := d.Client.getStream(ctx, a.URL, "application/octet-stream")
 	if err != nil {
 		return err
 	}
@@ -262,6 +278,7 @@ func (d *Downloader) fetchSetup(ctx context.Context, root *os.Root, name string,
 		}
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
+			watchdog.Reset(stall)
 			done += int64(n)
 			if done > a.Size {
 				return fmt.Errorf("%w: more than %d bytes", ErrSizeMismatch, a.Size)

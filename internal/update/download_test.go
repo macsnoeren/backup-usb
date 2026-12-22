@@ -35,7 +35,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/macsnoeren/backup-usb/internal/sign"
 	"github.com/macsnoeren/backup-usb/internal/testutil"
 )
 
@@ -45,8 +44,12 @@ type releaseFiles struct {
 	setupHits        atomic.Int32
 	// wrongLength announces another Content-Length for the setup.
 	wrongLength bool
-	// slow sends the setup in two halves with a pause, for cancelling.
-	slow bool
+	// slow sends the setup in two halves with a pause, for cancelling;
+	// pause is that pause (default 300 ms).
+	slow  bool
+	pause time.Duration
+	// drip sends the setup in ten pieces 100 ms apart: slow but alive.
+	drip bool
 	// serve replaces the setup bytes actually sent.
 	serve []byte
 }
@@ -69,11 +72,29 @@ func (r *releaseFiles) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		if r.slow {
+			pause := r.pause
+			if pause == 0 {
+				pause = 300 * time.Millisecond
+			}
 			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 			_, _ = w.Write(body[:len(body)/2])
 			w.(http.Flusher).Flush()
-			time.Sleep(300 * time.Millisecond)
+			time.Sleep(pause)
 			_, _ = w.Write(body[len(body)/2:])
+			return
+		}
+		if r.drip {
+			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+			n := len(body) / 10
+			for i := 0; i < 10; i++ {
+				end := (i + 1) * n
+				if i == 9 {
+					end = len(body)
+				}
+				_, _ = w.Write(body[i*n : end])
+				w.(http.Flusher).Flush()
+				time.Sleep(100 * time.Millisecond)
+			}
 			return
 		}
 		_, _ = w.Write(body)
@@ -90,6 +111,7 @@ type dlWorld struct {
 	d     *Downloader
 	st    State
 	pub   ed25519.PublicKey
+	priv  ed25519.PrivateKey
 }
 
 func newDL(t *testing.T) *dlWorld {
@@ -100,14 +122,14 @@ func newDL(t *testing.T) *dlWorld {
 	setup := []byte(strings.Repeat("MZ setup bytes ", 20000)) // 300 KB
 	sum := sha256.Sum256(setup)
 	sums := []byte(hex.EncodeToString(sum[:]) + "  " + SetupName + "\n" + strings.Repeat("ab", 32) + "  other.zip\n")
-	sig, err := sign.SigFile(priv, sign.PurposeRelease, sums)
+	sig, err := SignSums(priv, "v0.4.0", sums)
 	if err != nil {
 		t.Fatal(err)
 	}
 	files := &releaseFiles{setup: setup, sums: sums, sig: sig}
 	srv := httptest.NewServer(files)
 	t.Cleanup(srv.Close)
-	w := &dlWorld{t: t, files: files, srv: srv, dir: filepath.Join(t.TempDir(), "updates"), pub: pub}
+	w := &dlWorld{t: t, files: files, srv: srv, dir: filepath.Join(t.TempDir(), "updates"), pub: pub, priv: priv}
 	w.d = &Downloader{Client: &Client{UserAgent: "usb-backup/test", Now: time.Now}, Dir: w.dir, Keys: []ed25519.PublicKey{pub}}
 	w.st = State{Latest: "v0.4.0", URL: "https://github.com/a/b/releases/tag/v0.4.0", Assets: []Asset{
 		{Name: SetupName, URL: srv.URL + "/" + SetupName, Size: int64(len(setup))},
@@ -225,7 +247,7 @@ func TestDownloadBadSignatureStopsEarly(t *testing.T) {
 	}
 	// Another key signed the sums.
 	other := ed25519.NewKeyFromSeed(testutil.TestSigningSeed(t, "signing-other"))
-	w.files.sig, _ = sign.SigFile(other, sign.PurposeRelease, w.files.sums)
+	w.files.sig, _ = SignSums(other, "v0.4.0", w.files.sums)
 	if _, err := w.d.Download(context.Background(), w.st); !errors.Is(err, ErrReleaseSignature) || w.files.setupHits.Load() != 0 {
 		t.Fatalf("other key: %v hits=%d", err, w.files.setupHits.Load())
 	}
@@ -239,11 +261,52 @@ func TestDownloadBadSignatureStopsEarly(t *testing.T) {
 	}
 }
 
+// The same, genuinely signed files of an older release served under a
+// newer tag (someone with the release page but not the key) are refused:
+// the signature names the version.
+func TestDownloadRefusesRepublishedRelease(t *testing.T) {
+	w := newDL(t)
+	w.files.sig, _ = SignSums(w.priv, "v0.3.5", w.files.sums)
+	_, err := w.d.Download(context.Background(), w.st)
+	if !errors.Is(err, ErrWrongVersion) {
+		t.Fatalf("err = %v", err)
+	}
+	if w.files.setupHits.Load() != 0 {
+		t.Fatal("setup downloaded despite the wrong version")
+	}
+	if _, err := os.Stat(w.dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("folder created before the version was checked")
+	}
+}
+
+// A slow line is fine as long as data keeps coming; a line that goes
+// silent for longer than the stall limit is given up, without a .part.
+func TestDownloadSlowAndStalled(t *testing.T) {
+	w := newDL(t)
+	w.d.Client.StallLimit = 400 * time.Millisecond
+	w.files.drip = true // 1 s in all, never 400 ms silent
+	got, err := w.d.Download(context.Background(), w.st)
+	if err != nil {
+		t.Fatalf("drip: %v", err)
+	}
+	if got.Size != int64(len(w.files.setup)) {
+		t.Fatalf("size %d", got.Size)
+	}
+	if err := os.Remove(got.Path); err != nil {
+		t.Fatal(err)
+	}
+	w.files.drip, w.files.slow, w.files.pause = false, true, 900*time.Millisecond
+	_, err = w.d.Download(context.Background(), w.st)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("stalled: %v", err)
+	}
+	w.noPart()
+}
+
 func TestDownloadSetupMissingFromSums(t *testing.T) {
 	w := newDL(t)
-	priv := ed25519.NewKeyFromSeed(testutil.TestSigningSeed(t, "signing"))
 	w.files.sums = []byte(strings.Repeat("ab", 32) + "  other.zip\n")
-	w.files.sig, _ = sign.SigFile(priv, sign.PurposeRelease, w.files.sums)
+	w.files.sig, _ = SignSums(w.priv, "v0.4.0", w.files.sums)
 	w.st.Assets[1].Size = int64(len(w.files.sums))
 	w.st.Assets[2].Size = int64(len(w.files.sig))
 	if _, err := w.d.Download(context.Background(), w.st); !errors.Is(err, ErrNoSetup) || w.files.setupHits.Load() != 0 {

@@ -22,10 +22,11 @@ without a section here and uses the section as the release notes.
   and *What's new*. New settings section **Updates** with *Check now*.
   Linux: `update check` names the version and the release page.
 - `usb-backup-cli update check [--auto]`, `update download`, `update skip
-  <version>` and `update verify <SHA256SUMS> <SHA256SUMS.ed25519>`.
+  <version>` and `update verify <SHA256SUMS> <SHA256SUMS.ed25519> [version]`.
 - Releases carry `SHA256SUMS.ed25519`, a signature with the owner's release
-  key that the program itself can check; the public keys are built in
-  (`internal/update/pubkeys.go`). A release without the signing secret fails.
+  key over the release version and the checksums, which the program itself
+  checks; the public keys are built in (`internal/update/pubkeys.go`). A
+  release without the signing secret fails.
 - Settings `updateCheck` (on by default) and `updateRepo`
   (`https://github.com/<owner>/<repo>`). Both are signed like every other
   setting, so an older version refuses a settings file that contains them:

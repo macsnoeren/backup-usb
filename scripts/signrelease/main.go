@@ -17,37 +17,54 @@
 
 // Command signrelease signs release files with the owner's release key.
 //
-//	RELEASE_SIGNING_SEED=<hex> go run ./scripts/signrelease dist/SHA256SUMS
+//	RELEASE_SIGNING_SEED=<hex> RELEASE_TAG=v1.2.3 go run ./scripts/signrelease dist/SHA256SUMS
+//	RELEASE_SIGNING_SEED=<hex> go run ./scripts/signrelease -pubkey
 //
 // The seed comes only from the environment variable (the CI secret), never
-// from an argument. For every file it writes <file>.ed25519: one base64
-// line, a detached signature with purpose "release" (internal/sign), which
-// the program checks with the public keys in internal/update/pubkeys.go.
-// Without the seed nothing is written and the exit code is 64, so a release
-// without a verifiable signature fails on purpose.
+// from an argument; the tag of the release comes from RELEASE_TAG, which
+// GoReleaser passes. For every file it writes <file>.ed25519: a line
+// "version <tag>" and one base64 line, the signature with purpose
+// "release" (internal/sign) over both the version and the exact bytes of
+// the file, which the program checks with the public keys in
+// internal/update/pubkeys.go. The version in the signature keeps the files
+// of an old release from being re-published as a new one. Without the seed
+// or the tag nothing is written and the exit code is 64, so a release
+// without a verifiable signature fails on purpose. -pubkey prints the
+// public key of the seed, so the workflow can check it is in pubkeys.go.
 package main
 
 import (
 	"crypto/ed25519"
 	"encoding/hex"
+	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/macsnoeren/backup-usb/internal/secmem"
-	"github.com/macsnoeren/backup-usb/internal/sign"
 	"github.com/macsnoeren/backup-usb/internal/update"
 )
 
 // SeedEnv is the environment variable that holds the hex seed.
 const SeedEnv = "RELEASE_SIGNING_SEED"
 
-func main() { os.Exit(run(os.Args[1:], os.Getenv, os.Stderr)) }
+// TagEnv is the environment variable that holds the tag of the release
+// being signed (GoReleaser's {{ .Tag }}).
+const TagEnv = "RELEASE_TAG"
 
-func run(files []string, getenv func(string) string, stderr io.Writer) int {
-	if len(files) == 0 {
-		fmt.Fprintln(stderr, "usage: signrelease <file>...  (seed in "+SeedEnv+")")
+func main() { os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr)) }
+
+func run(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("signrelease", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	pubkey := fs.Bool("pubkey", false, "print the public key of the seed (hex) and exit")
+	if err := fs.Parse(args); err != nil {
+		return 64
+	}
+	files := fs.Args()
+	if !*pubkey && len(files) == 0 {
+		fmt.Fprintln(stderr, "usage: signrelease <file>...  (seed in "+SeedEnv+", tag in "+TagEnv+"), or signrelease -pubkey")
 		return 64
 	}
 	hexSeed := getenv(SeedEnv)
@@ -60,6 +77,16 @@ func run(files []string, getenv func(string) string, stderr io.Writer) int {
 		return code
 	}
 	defer priv.Wipe()
+	if *pubkey {
+		// The public half is public; the seed never leaves its buffer.
+		fmt.Fprintln(stdout, hex.EncodeToString(priv.Bytes()[ed25519.SeedSize:]))
+		return 0
+	}
+	tag := getenv(TagEnv)
+	if tag == "" {
+		fmt.Fprintln(stderr, "signrelease: "+TagEnv+" is not set; GoReleaser passes it as {{ .Tag }} (see .goreleaser.yaml)")
+		return 64
+	}
 	for _, f := range files {
 		data, err := os.ReadFile(f)
 		if err != nil {
@@ -70,10 +97,10 @@ func run(files []string, getenv func(string) string, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "signrelease: %s is larger than %d bytes\n", filepath.Base(f), update.MaxSums)
 			return 1
 		}
-		sigFile, err := sign.SigFile(priv.Bytes(), sign.PurposeRelease, data)
+		sigFile, err := update.SignSums(priv.Bytes(), tag, data)
 		if err != nil {
-			fmt.Fprintln(stderr, "signrelease:", err)
-			return 1
+			fmt.Fprintf(stderr, "signrelease: %s: %v\n", TagEnv, err)
+			return 64
 		}
 		// A public signature file, readable for everyone on purpose.
 		if err := os.WriteFile(f+update.SigSuffix, sigFile, 0o644); err != nil {

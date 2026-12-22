@@ -273,7 +273,10 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
      --clean` met `RELEASE_SIGNING_SEED` gezet maakt lokaal
      `SHA256SUMS.ed25519`; daarna
      `usb-backup-cli update verify dist/SHA256SUMS dist/SHA256SUMS.ed25519`
-     moet "signature OK" geven en met één gewijzigd teken weigeren.
+     moet de handtekening goedkeuren en met één gewijzigd teken weigeren.
+     Sinds T16.10 staat de versie in de handtekening: GoReleaser geeft de
+     tag door als `RELEASE_TAG` en de workflow controleert met `signrelease
+     -pubkey` dat het secret bij een sleutel in `pubkeys.go` hoort.
   5. Zonder secret faalt de release-workflow op de signeerstap met een
      duidelijke melding (exitcode 64). Zo verschijnt er nooit een release
      die de updater niet kan controleren.
@@ -342,7 +345,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   tekstuitvoer; `TestScreensMatchManual`; de test die elke handleidings-
   afbeelding controleert. *Klaar als:* alles groen; `make manual` werkt.
 
-- [ ] **T16.10 Security-review fase 16** Aparte reviewagent over de diff van
+- [x] **T16.10 Security-review fase 16** Aparte reviewagent over de diff van
   T16.1–T16.9 met de checklist: alleen `https` en vaste hosts, elke grootte
   begrensd, handtekening vóór download, hash vóór hernoemen, TOCTOU bij het
   starten, geen shell, geen geheimen in logs of JSON (de seed komt alleen uit
@@ -350,6 +353,20 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   foutafhandeling bij `Sync`, `Close` en hernoemen, geen nieuwe module.
   *Klaar als:* notitie in `docs/security-review.md`; elk punt opgelost met
   een test, of onder "Open punten".
+  *Uitkomst (2026-12-22):* één middelzwaar punt, de handtekening bond de
+  versie niet (een oude, echt ondertekende release opnieuw gepubliceerd
+  onder een nieuwe tag zou als "nieuw" worden geïnstalleerd), opgelost door
+  de versie mee te ondertekenen (`version vX.Y.Z` als eerste regel van
+  `SHA256SUMS.ed25519`, GoReleaser geeft de tag door als `RELEASE_TAG`;
+  `update verify` neemt optioneel de versie). Verder: time-out van 15 s gold
+  voor de hele setup-download (nu alleen voor de headers, plus een
+  stilte-waakhond per lezing); te lange ETag liet een geslaagde controle
+  falen (wordt nu vergeten); onbetrouwbare tekst onbegrensd in fouten (nu
+  64 tekens); reparse points bij het starten; `CanInstall` opnieuw na de
+  download; 5xx en te groot antwoord zijn exitcode 11; aanhalingstekens en
+  haken geweigerd in URL's; `signrelease -pubkey` en een controle in de
+  workflow dat het secret bij een ingebakken sleutel hoort; `Quiet`
+  verwijderd. Notitie in `docs/security-review.md`.
 
 ### Fase 17 – Modernere GUI (Windows)
 

@@ -401,6 +401,12 @@ func (m *mainWindow) installUpdate() {
 				fail(m.p.T("update.badDownload"))
 				return
 			}
+			// A backup may have started while the setup was downloading
+			// (a disk came in); then the setup waits for the next click.
+			if !CanInstall(m.lastView, m.busy(), m.settingsOnly, runtime.GOOS, runtime.GOARCH, m.updateRes.Setup) {
+				fail("")
+				return
+			}
 			_ = m.banner.Hwnd().SetWindowText(m.p.T("gui.update.starting"))
 			err := startDownloadedSetup(uintptr(m.wnd.Hwnd()), got.Path, got.SHA256)
 			switch {

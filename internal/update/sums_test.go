@@ -78,38 +78,75 @@ func TestVerifySums(t *testing.T) {
 	priv, pub := releaseKey(t, "signing")
 	_, other := releaseKey(t, "signing-other")
 	data := []byte(goodSums)
-	sig, err := sign.SigFile(priv, sign.PurposeRelease, data)
+	sig, err := SignSums(priv, "v1.2.3", data)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifySums(data, sig, []ed25519.PublicKey{pub}); err != nil {
-		t.Fatalf("good: %v", err)
+	if !strings.HasPrefix(string(sig), "version v1.2.3\n") || strings.Count(string(sig), "\n") != 2 {
+		t.Fatalf("signature file: %q", sig)
+	}
+	got, err := VerifySums(data, sig, []ed25519.PublicKey{pub}, "")
+	if err != nil || got != "v1.2.3" {
+		t.Fatalf("good: %q %v", got, err)
+	}
+	// With the release version: the same, with or without "v".
+	for _, v := range []string{"v1.2.3", "1.2.3"} {
+		if got, err := VerifySums(data, sig, []ed25519.PublicKey{pub}, v); err != nil || got != "v1.2.3" {
+			t.Fatalf("version %s: %q %v", v, got, err)
+		}
+	}
+	// The files of another release, re-published under this tag.
+	for _, v := range []string{"v1.2.4", "v2.0.0", "v1.2.3-rc1", "junk"} {
+		if _, err := VerifySums(data, sig, []ed25519.PublicKey{pub}, v); !errors.Is(err, ErrWrongVersion) {
+			t.Fatalf("version %s: %v", v, err)
+		}
 	}
 	// Any key in the list may match (rotation).
-	if err := VerifySums(data, sig, []ed25519.PublicKey{other, pub}); err != nil {
+	if _, err := VerifySums(data, sig, []ed25519.PublicKey{other, pub}, "v1.2.3"); err != nil {
 		t.Fatalf("second key: %v", err)
 	}
-	if err := VerifySums(data, sig, []ed25519.PublicKey{other}); !errors.Is(err, ErrReleaseSignature) {
+	if _, err := VerifySums(data, sig, []ed25519.PublicKey{other}, ""); !errors.Is(err, ErrReleaseSignature) {
 		t.Fatalf("other key: %v", err)
 	}
-	if err := VerifySums(data, sig, nil); !errors.Is(err, ErrNoReleaseKey) {
+	if _, err := VerifySums(data, sig, nil, ""); !errors.Is(err, ErrNoReleaseKey) {
 		t.Fatalf("no keys: %v", err)
 	}
 	for i := range data {
 		bad := append([]byte(nil), data...)
 		bad[i] ^= 1
-		if err := VerifySums(bad, sig, []ed25519.PublicKey{pub}); !errors.Is(err, ErrReleaseSignature) {
+		if _, err := VerifySums(bad, sig, []ed25519.PublicKey{pub}, ""); !errors.Is(err, ErrReleaseSignature) {
 			t.Fatalf("changed byte %d accepted", i)
 		}
 	}
+	// A changed version line is a changed message: the signature fails,
+	// and the unsigned claim is never reported as the version.
+	for i := 0; i < len("version v1.2.3"); i++ {
+		bad := append([]byte(nil), sig...)
+		bad[i] ^= 1
+		if got, err := VerifySums(data, bad, []ed25519.PublicKey{pub}, ""); !errors.Is(err, ErrReleaseSignature) || got != "" {
+			t.Fatalf("changed version byte %d: %q %v", i, got, err)
+		}
+	}
 	// A signature for another purpose (the settings file) is not a release
-	// signature.
-	cfgSig, _ := sign.SigFile(priv, sign.PurposeConfig, data)
-	if err := VerifySums(data, cfgSig, []ed25519.PublicKey{pub}); !errors.Is(err, ErrReleaseSignature) {
+	// signature, nor is one without the version line (the old format).
+	cfgSig, _ := sign.SigFile(priv, sign.PurposeConfig, signedMessage("v1.2.3", data))
+	if _, err := VerifySums(data, append([]byte("version v1.2.3\n"), cfgSig...), []ed25519.PublicKey{pub}, ""); !errors.Is(err, ErrReleaseSignature) {
 		t.Fatalf("config purpose accepted: %v", err)
 	}
-	if err := VerifySums(data, []byte("garbage"), []ed25519.PublicKey{pub}); !errors.Is(err, ErrReleaseSignature) {
-		t.Fatalf("garbage: %v", err)
+	plain, _ := sign.SigFile(priv, sign.PurposeRelease, data)
+	if _, err := VerifySums(data, plain, []ed25519.PublicKey{pub}, ""); !errors.Is(err, ErrReleaseSignature) {
+		t.Fatalf("unversioned signature accepted: %v", err)
+	}
+	for _, bad := range []string{"garbage", "version v1.2.3\n", "version v01.2.3\n" + string(sig[len("version v1.2.3\n"):]), "version 1.2.3\n" + string(sig[len("version v1.2.3\n"):])} {
+		if _, err := VerifySums(data, []byte(bad), []ed25519.PublicKey{pub}, ""); !errors.Is(err, ErrReleaseSignature) {
+			t.Fatalf("%q: %v", bad, err)
+		}
+	}
+	// Only a release version can be signed.
+	for _, v := range []string{"v1.2.3-rc1", "1.2", ""} {
+		if _, err := SignSums(priv, v, data); err == nil {
+			t.Fatalf("signed for %q", v)
+		}
 	}
 }
 

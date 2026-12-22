@@ -30,12 +30,15 @@ import (
 // openShared opens the downloaded setup for reading with only
 // FILE_SHARE_READ: while the handle is open nobody can write to, rename or
 // delete the file, so the bytes that are hashed are the bytes that run.
+// A link at the path is opened as the link itself (not followed) and then
+// refused as not a regular file, because ShellExecuteEx would resolve the
+// path again and could be sent elsewhere.
 func openShared(path string) (*os.File, error) {
 	name, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, err
 	}
-	h, err := syscall.CreateFile(name, syscall.GENERIC_READ, syscall.FILE_SHARE_READ, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	h, err := syscall.CreateFile(name, syscall.GENERIC_READ, syscall.FILE_SHARE_READ, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL|syscall.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if err != nil {
 		return nil, err
 	}

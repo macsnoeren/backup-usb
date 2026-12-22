@@ -23,10 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
 )
 
@@ -39,8 +36,14 @@ const (
 
 // Network limits.
 const (
-	// Timeout is the limit for one request including the body.
+	// Timeout is the limit for one small request including the body (the
+	// release description, SHA256SUMS and its signature), and for the
+	// headers of the setup download.
 	Timeout = 15 * time.Second
+	// Stall is how long the setup download may go without any data
+	// before it is given up; the whole download has no limit but the
+	// size, so a slow line still gets there.
+	Stall = Timeout
 	// MaxRedirects is how many redirects are followed, all to allowed
 	// hosts.
 	MaxRedirects = 3
@@ -63,8 +66,18 @@ type Client struct {
 	UserAgent string
 	// Now is the clock.
 	Now func() time.Time
+	// StallLimit replaces Stall; zero means Stall. Tests set it low.
+	StallLimit time.Duration
 
-	http *http.Client
+	http   *http.Client // small requests, with Timeout
+	stream *http.Client // the setup, bounded per read by the stall limit
+}
+
+func (c *Client) stall() time.Duration {
+	if c.StallLimit > 0 {
+		return c.StallLimit
+	}
+	return Stall
 }
 
 // Source says where a Result came from.
@@ -87,34 +100,45 @@ type Result struct {
 	Source    string    `json:"source"`
 }
 
-func (c *Client) client() *http.Client {
+func (c *Client) clients() (small, stream *http.Client) {
 	if c.http != nil {
-		return c.http
+		return c.http, c.stream
 	}
 	tr := &http.Transport{
 		Proxy:                  http.ProxyFromEnvironment,
 		ForceAttemptHTTP2:      true,
 		TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12},
 		TLSHandshakeTimeout:    10 * time.Second,
+		ResponseHeaderTimeout:  Timeout,
 		MaxResponseHeaderBytes: 64 << 10,
 		IdleConnTimeout:        30 * time.Second,
 	}
-	c.http = &http.Client{
-		Timeout:   Timeout,
-		Transport: tr,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= MaxRedirects {
-				return fmt.Errorf("%w: more than %d redirects", ErrBadHost, MaxRedirects)
-			}
-			return CheckURL(req.URL.String())
-		},
+	redirect := func(req *http.Request, via []*http.Request) error {
+		if len(via) >= MaxRedirects {
+			return fmt.Errorf("%w: more than %d redirects", ErrBadHost, MaxRedirects)
+		}
+		return CheckURL(req.URL.String())
 	}
-	return c.http
+	c.http = &http.Client{Timeout: Timeout, Transport: tr, CheckRedirect: redirect}
+	c.stream = &http.Client{Transport: tr, CheckRedirect: redirect}
+	return c.http, c.stream
 }
 
 // get performs a GET with the fixed headers and returns the response. The
-// caller closes the body.
+// caller closes the body. The whole request is bounded by Timeout.
 func (c *Client) get(ctx context.Context, rawURL, etag string, accept string) (*http.Response, error) {
+	small, _ := c.clients()
+	return c.do(ctx, small, rawURL, etag, accept)
+}
+
+// getStream is get for the setup: only the headers are bounded by
+// Timeout; the caller watches the body for stalls.
+func (c *Client) getStream(ctx context.Context, rawURL, accept string) (*http.Response, error) {
+	_, stream := c.clients()
+	return c.do(ctx, stream, rawURL, "", accept)
+}
+
+func (c *Client) do(ctx context.Context, hc *http.Client, rawURL, etag, accept string) (*http.Response, error) {
 	if err := CheckURL(rawURL); err != nil {
 		return nil, err
 	}
@@ -127,7 +151,7 @@ func (c *Client) get(ctx context.Context, rawURL, etag string, accept string) (*
 	if etag != "" {
 		req.Header.Set("If-None-Match", etag)
 	}
-	resp, err := c.client().Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("release page: %w", err)
 	}
@@ -168,7 +192,12 @@ func (c *Client) Check(ctx context.Context, current string, st *State) (Result, 
 			return Result{}, err
 		}
 		st.LastCheck = now
+		// An ETag is only a hint; one that would not fit the state file
+		// is forgotten rather than failing the check.
 		st.ETag = resp.Header.Get("ETag")
+		if len(st.ETag) > MaxETag {
+			st.ETag = ""
+		}
 		if rel.Prerelease || rel.Draft {
 			st.Latest, st.URL, st.Assets = "", "", nil
 		} else {
@@ -215,25 +244,4 @@ func Evaluate(current string, st State, source string) Result {
 // before AutoInterval has passed since the last check.
 func Due(st State, now time.Time) bool {
 	return st.LastCheck.IsZero() || now.Sub(st.LastCheck) >= AutoInterval || st.LastCheck.After(now.Add(time.Hour))
-}
-
-// Quiet reports whether err is a network condition that is logged but
-// never shown as an error window: offline, timeouts, rate limits, a repo
-// without releases.
-func Quiet(err error) bool {
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, ErrRateLimited) || errors.Is(err, ErrNoRelease) || errors.Is(err, context.DeadlineExceeded) {
-		return true
-	}
-	var ne net.Error
-	if errors.As(err, &ne) {
-		return true
-	}
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		return true
-	}
-	return strings.Contains(err.Error(), "connection refused")
 }

@@ -185,6 +185,11 @@ func TestUpdateCheckErrors(t *testing.T) {
 	if r.Available || r.Source != update.SourceCache {
 		t.Fatalf("quiet 403: %+v", r)
 	}
+	// A broken release page is an I/O error, like being offline.
+	srv.status.Store(http.StatusInternalServerError)
+	if code, _, errOut := w.run("update", "check"); code != ExitIO || !strings.Contains(errOut, "refused") {
+		t.Fatalf("500: exit %d %s", code, errOut)
+	}
 	// A refused answer is a verification failure.
 	srv.status.Store(http.StatusOK)
 	srv.body = []byte(`{"tag_name":"v9.0.0","html_url":"https://evil.example/x"}`)

@@ -35,6 +35,9 @@ const StateFile = "usb-backup.update.json"
 // MaxStateSize bounds the state file.
 const MaxStateSize = 64 << 10
 
+// MaxETag bounds the ETag remembered from the release page.
+const MaxETag = 1024
+
 // State is what is remembered between checks.
 type State struct {
 	// LastCheck is when the release page was last asked (zero: never).
@@ -94,7 +97,7 @@ func ParseState(data []byte) (State, error) {
 func (st State) check() error {
 	if st.Latest != "" {
 		if _, err := Parse(st.Latest); err != nil {
-			return fmt.Errorf("%w: latest %q", ErrBadState, st.Latest)
+			return fmt.Errorf("%w: latest %q", ErrBadState, truncate(st.Latest, maxEcho))
 		}
 		if err := CheckURL(st.URL); err != nil {
 			return fmt.Errorf("%w: %w", ErrBadState, err)
@@ -104,10 +107,10 @@ func (st State) check() error {
 	}
 	if st.SkipVersion != "" {
 		if _, err := Parse(st.SkipVersion); err != nil {
-			return fmt.Errorf("%w: skip %q", ErrBadState, st.SkipVersion)
+			return fmt.Errorf("%w: skip %q", ErrBadState, truncate(st.SkipVersion, maxEcho))
 		}
 	}
-	if len(st.ETag) > 1024 {
+	if len(st.ETag) > MaxETag {
 		return fmt.Errorf("%w: etag", ErrBadState)
 	}
 	if len(st.Assets) > MaxAssets {
@@ -116,7 +119,7 @@ func (st State) check() error {
 	seen := make(map[string]bool, len(st.Assets))
 	for _, a := range st.Assets {
 		if !validAssetName(a.Name) || seen[a.Name] || a.Size < 0 {
-			return fmt.Errorf("%w: file %q", ErrBadState, a.Name)
+			return fmt.Errorf("%w: file %q", ErrBadState, truncate(a.Name, maxEcho))
 		}
 		seen[a.Name] = true
 		if err := CheckURL(a.URL); err != nil {

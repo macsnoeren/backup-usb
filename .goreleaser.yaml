@@ -151,6 +151,9 @@ signs:
     cmd: go
     signature: "${artifact}.ed25519"
     args: ["run", "./scripts/signrelease", "${artifact}"]
+    # The tag goes into the signature, so the files of one release cannot
+    # be re-published as another.
+    env: ["RELEASE_TAG={{ .Tag }}"]
 
 release:
   github:

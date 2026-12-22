@@ -20,6 +20,7 @@ package update
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -157,6 +158,14 @@ func TestAllowedHost(t *testing.T) {
 		"",
 		"https://github.com/a b",
 		"https://github.com/\x00",
+		`https://github.com/a/b" --evil`,
+		"https://github.com/a/b'",
+		"https://github.com/<a>",
+		"https://github.com/a\\b",
+		"https://github.com/a^b",
+		"https://github.com/a`b",
+		"https://github.com/{a}",
+		"https://github.com/a|b",
 	}
 	for _, u := range good {
 		if err := CheckURL(u); err != nil {
@@ -169,6 +178,25 @@ func TestAllowedHost(t *testing.T) {
 		}
 	}
 }
+
+// Errors repeat at most a little of an untrusted string.
+func TestErrorsAreShort(t *testing.T) {
+	long := strings.Repeat("x", 100000)
+	for name, err := range map[string]error{
+		"tag":   must(ParseRelease([]byte(`{"tag_name":"` + long + `"}`))),
+		"asset": must(ParseRelease([]byte(`{"tag_name":"v1.0.0","html_url":"https://github.com/a/b","assets":[{"name":"` + long + `/"}]}`))),
+		"url":   CheckURL("https://github.com/" + long + " "),
+		"host":  CheckURL("https://" + long + ".example"),
+		"state": must(ParseState([]byte(`{"latest":"` + long + `"}`))),
+		"skip":  must(ParseState([]byte(`{"skipVersion":"` + long + `"}`))),
+	} {
+		if err == nil || len(err.Error()) > 300 {
+			t.Errorf("%s: %d bytes: %v", name, len(fmt.Sprint(err)), err)
+		}
+	}
+}
+
+func must[T any](_ T, err error) error { return err }
 
 func FuzzParseRelease(f *testing.F) {
 	data, err := os.ReadFile("testdata/release.json")

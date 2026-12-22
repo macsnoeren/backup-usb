@@ -235,3 +235,24 @@ The window and the icon were only compiled, not run on Windows; see `handmatige-
 | 4 | Restore and verify with *Local copy* add only `--from-copy`; "Update disk now" adds only `--from-copy` and `--remove-old`. No password goes elsewhere than before. | checked | — |
 
 The window was compiled for Windows amd64 and arm64, not run; see `handmatige-tests.md`.
+
+## T16: automatic updates (reviewed by an agent that did not write the code)
+
+Reviewed over `git diff b23aca3..2c3eb79` (T16.0–T16.9: `internal/update`,
+the `update` command, the settings, the release scripts, GoReleaser and the
+workflow, the banner and the launch of the setup), plus `make security`.
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| 1 | The release signature covered only the bytes of `SHA256SUMS`; nothing signed named the release. Whoever controls the release page (not the key) could re-publish an old, genuinely signed release under a newer tag, and the program would install the old version as "new" (rollback). | medium | The signature now covers a line `version vX.Y.Z` plus the sums, and `Download` requires that version to be the release it fetches from (`ErrWrongVersion`, exit code 12). GoReleaser passes the tag as `RELEASE_TAG`; `update verify` takes the version as an optional argument and always prints the signed one. Tests `TestDownloadRefusesRepublishedRelease`, `TestVerifySums`, `TestSignReleaseNeedsReleaseTag`. |
+| 2 | The 15 s client timeout covered the whole body of the setup download, so a slow line could never finish and the `.part` was removed every time. | low | A second client without an overall timeout for the setup, with `ResponseHeaderTimeout` 15 s and a stall watchdog that gives up after 15 s without data. Test `TestDownloadSlowAndStalled` (a 1 s drip passes with a 400 ms limit, a 900 ms silence fails, no `.part`). |
+| 3 | An ETag longer than the state file allows made a successful check fail on saving. | low | Such an ETag is forgotten. Test `TestCheckLongETagForgotten`. |
+| 4 | A tag, asset name, URL or state value from the network or the state file was repeated whole (up to 1 MiB) in errors and the log. | low | Truncated to 64 bytes (`maxEcho`). Test `TestErrorsAreShort`. |
+| 5 | The window opened the setup without `FILE_FLAG_OPEN_REPARSE_POINT`, so a link at the path was followed and only its target was checked, while `ShellExecuteEx` resolves the path again. Needs write access to the user's own `%LOCALAPPDATA%`. | low | Opened with that flag; a link is then "not a regular file" and refused. Manual test (`handmatige-tests.md`, T16.10). |
+| 6 | `CanInstall` was checked when Install was clicked, not after the download; a backup started by a disk that came in meanwhile would be interrupted by the setup. | low | Checked again before the setup starts; the banner stays for a later click. Manual test. |
+| 7 | HTTP 5xx and an oversized answer gave exit code 12 (verification) instead of 11 (I/O) as the design says. | info | Mapped to 11; `ErrBadRelease` and `ErrBadHost` (a refused answer) stay 12. Test in `TestUpdateCheckErrors`. |
+| 8 | `CheckURL` accepted every printable ASCII character in the path, including quotes, and the "What's new" URL goes to `ShellExecute`. Only reachable through GitHub's own `html_url` or a planted state file. | info | Quotes, angle brackets, backslash, caret, backtick, braces and the bar are refused. Test rows in `TestAllowedHost`. |
+| 9 | The workflow did not check that the secret seed belongs to a key in `pubkeys.go`; a mismatch would fail closed in every installation while the release succeeded. `genreleasekey`'s mode 0600 means nothing on Windows. | info | `signrelease -pubkey` prints the public key (never the seed) and the workflow greps it in `pubkeys.go`; README says to run `genreleasekey` on Linux or macOS. Test in `TestSignRelease`. |
+| 10 | `update.Quiet` was unused. | info | Removed; the CLI answers from memory on every error of an automatic check. |
+
+Checked and found right: https only, fixed hosts, no userinfo or port, redirects re-checked; every size bounded (JSON 1 MiB, sums 64 KiB, signature 1 KiB, setup 200 MiB and exactly the announced size, state 64 KiB); signature before the sums are read, sums before any setup byte, hash and size before `Sync`, `Close` and rename; file names only from a parsed version inside an `os.Root`; cleanup touches only regular files of the pattern; the hash of the setup is computed on the handle that stays open until the process exists, no shell, no arguments; no secret in the state file, log, JSON or screenshots; the seed only from the environment, never echoed; the loopback switch only in a fakes build; banner state only on the window thread.

@@ -286,4 +286,5 @@ release page at once.
 
 On the command line: `usb-backup-cli update check` tells whether there is
 a newer version, `update download` fetches and checks the setup (Windows),
-and `update verify SHA256SUMS SHA256SUMS.ed25519` checks a download by hand.
+and `update verify SHA256SUMS SHA256SUMS.ed25519 v1.2.3` checks a download
+by hand, including that the signature is for that release.

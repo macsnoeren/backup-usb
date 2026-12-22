@@ -20,7 +20,8 @@
 //	go run ./scripts/genreleasekey -out ~/usb-backup-release.seed
 //
 // It writes the 32-byte Ed25519 seed as one hex line to a new file that
-// only the owner can read, and prints the public key (hex) to put in
+// only the owner can read (mode 0600: run it on Linux or macOS, Windows
+// ignores the mode), and prints the public key (hex) to put in
 // internal/update/pubkeys.go. The seed is the secret: keep it in a password
 // manager, give it to the release workflow as the secret RELEASE_SIGNING_SEED
 // and delete the file. It is never printed.
