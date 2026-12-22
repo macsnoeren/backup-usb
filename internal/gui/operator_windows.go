@@ -940,7 +940,12 @@ func (o *operator) updates(pg *settingsPage) {
 	m := pg.ctl
 	cfg := o.loadConfig()
 	check := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.update.check")).Position(ui.Dpi(20, 15)).Size(ui.Dpi(400, 20)))
-	check.SetCheck(cfg.UpdateCheck)
+	// The controls exist from the page's WM_CREATE on; a SetCheck before
+	// that is lost, and Save would then switch the check off unasked.
+	m.On().WmCreate(func(ui.WmCreate) int {
+		check.SetCheck(cfg.UpdateCheck)
+		return 0
+	})
 	label(m, o.t("gui.update.repo"), 20, 48, 400, 20)
 	repo := edit(m, cfg.UpdateRepo, 20, 70, 400, false)
 	save := button(m, o.t("gui.save"), 20, 105, 100)
