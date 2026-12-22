@@ -157,9 +157,9 @@ func RestoreLayout(w, h, dpi int) RestoreRects {
 	r.Search = Rect{rx, btn + px(8), rw - findW - px(6), btn}
 	r.Find = Rect{rx + rw - findW, btn + px(8), findW, btn}
 	y := h - btn
-	r.Original = Rect{rx, y, px(150), btn}
-	r.ToFolder = Rect{rx + px(156), y, px(100), btn}
-	r.Desktop = Rect{rx + px(262), y, rw - px(262), btn}
+	r.Original = Rect{rx, y, px(170), btn}
+	r.ToFolder = Rect{rx + px(176), y, px(90), btn}
+	r.Desktop = Rect{rx + px(272), y, rw - px(272), btn}
 	r.Note = Rect{rx, y - px(6) - px(20), rw, px(20)}
 	r.Files = Rect{rx, r.Search.Bottom() + px(8), rw, r.Note.Y - px(6) - r.Search.Bottom() - px(8)}
 	return r

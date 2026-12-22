@@ -197,6 +197,8 @@ Het uitgewerkte plan met testcriteria staat in `dev-update-plan.md` §3 en §4 (
 
 Claude Code schrijft hier vragen of afwijkingen van het ontwerp die tijdens de bouw opkomen.
 
+- **T17.14 – menubalk in donker thema (2026-12-22):** de menubalk (File, Help) van het statusvenster blijft wit in het donkere thema. Windows heeft geen gedocumenteerde API om een menubalk donker te maken (alleen ongedocumenteerde uxtheme-ordinalen). Voorstel: accepteren, of de menubalk vervangen door de knoppen die er al zijn (tandwiel, vraagteken) en het menu bij de klok. Keuze aan de eigenaar.
+
 - **T0.1 – modulepad (besluit, graag bevestigen):** `github.com/macsnoeren/backup-usb`, gelijk aan de GitHub-remote (het ontwerp noemt `usb-backup`). De binaries heten wel `usb-backup-cli` en `usb-backup`.
 - **T0.1 – versie (kleine afwijking):** `main.go` bevat naast `os.Exit(cli.Run(...))` ook `cli.Version = version`, omdat het ontwerp `-X main.version` voorschrijft en de versie anders niet bij `internal/cli` komt.
 - **T0.1 – documenten verplaatst:** `CLAUDE.md.md` → `CLAUDE.md`, het ontwerp → `docs/DESIGN.md`, de takenlijst → `docs/tasks.md`, zoals CLAUDE.md verwacht.

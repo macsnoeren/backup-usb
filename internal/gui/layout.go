@@ -45,7 +45,7 @@ type StatusRects struct {
 // Design sizes of the status screen at 96 DPI.
 const (
 	statusWidth  = 560 // the smallest client width
-	statusHeight = 300 // the smallest client height without the banner
+	statusHeight = 324 // the smallest client height without the banner
 	bannerHeight = 56  // the update strip at the bottom
 	statusMargin = 20
 )
@@ -75,14 +75,15 @@ func StatusLayout(w, h, dpi int, banner bool) StatusRects {
 	btn := px(24)
 	r.Gear = Rect{w - m - px(36), grid, px(36), btn}
 	r.Help = Rect{r.Gear.X - px(4) - px(36), grid, px(36), btn}
-	r.Card = Rect{m, px(40), w - 2*m, px(160)}
+	r.Card = Rect{m, px(40), w - 2*m, px(184)}
 	g := cardGlyph(r.Card.W, r.Card.H, dpi)
 	tx := r.Card.X + g.Right() + px(18)
 	tw := r.Card.Right() - px(16) - tx
-	r.Head = Rect{tx, r.Card.Y + px(16), tw, px(50)}
-	r.Detail = Rect{tx, r.Card.Y + px(68), tw, px(36)}
-	r.Progress = Rect{tx, r.Card.Y + px(108), tw, px(10)}
-	r.Action = Rect{tx, r.Card.Y + px(124), px(180), btn}
+	// The headline wraps to two lines (20 pt: about 32 px a line).
+	r.Head = Rect{tx, r.Card.Y + px(16), tw, px(68)}
+	r.Detail = Rect{tx, r.Card.Y + px(88), tw, px(36)}
+	r.Progress = Rect{tx, r.Card.Y + px(128), tw, px(10)}
+	r.Action = Rect{tx, r.Card.Y + px(144), px(180), btn}
 
 	bottom := h
 	if banner {
@@ -98,13 +99,13 @@ func StatusLayout(w, h, dpi int, banner bool) StatusRects {
 			x += px(b.w) + grid
 		}
 	}
-	r.Footer = Rect{m, px(210), w - 2*m, bottom - px(210) - m}
+	r.Footer = Rect{m, px(234), w - 2*m, bottom - px(234) - m}
 	return r
 }
 
 // Sizes of the footer cards at 96 DPI.
 const (
-	footerCardHeight = 68
+	footerCardHeight = 72
 	footerCardMin    = 150 // narrower cards go to the next row
 )
 

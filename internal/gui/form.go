@@ -260,7 +260,10 @@ func GeneralLayout(w, h, dpi int) []FormGroup {
 					lw := px(formLabelWidth)
 					cw := colW - lw - px(6)
 					if f.Kind == FieldNumber {
+						// A number field is narrow; its label, often long
+						// ("Never delete younger than (days)"), gets the rest.
 						cw = px(80)
+						lw = colW - cw - px(6)
 					}
 					g.Rows = append(g.Rows, FormRow{Key: f.Key, Label: Rect{x, y + px(4), lw, px(20)}, Ctrl: Rect{x + lw + px(6), y, cw, px(24)}})
 					y += px(formRowHeight)

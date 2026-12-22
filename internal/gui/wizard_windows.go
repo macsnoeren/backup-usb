@@ -291,7 +291,7 @@ func (w *wizardWindow) diskPage(page Rect) func() bool {
 	m, o := w.pages[StepDisk].ctl, w.o
 	px := func(v int) int { return theme.Px(v, ui.DpiX(96)) }
 	staticAt(m, o.t("gui.wizard.diskHint"), Rect{0, 0, page.W, px(40)})
-	list := listViewAt(m, Rect{0, px(48), page.W, page.H - px(48) - px(32)}, o.t("gui.path"), "label", "state")
+	list := listViewAt(m, Rect{0, px(48), page.W, page.H - px(48) - px(32)}, o.t("gui.path"), o.t("gui.col.label"), o.t("gui.col.state"))
 	staticAt(m, o.t("gui.name"), Rect{0, page.H - px(20), px(60), px(20)})
 	name := editAt(m, Rect{px(64), page.H - px(24), px(160), px(24)}, 0)
 	register := buttonAt(m, o.t("gui.register"), Rect{px(232), page.H - px(24), px(120), px(24)})

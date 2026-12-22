@@ -528,7 +528,7 @@ func (o *operator) disks(pg *settingsPage) {
 	regList := listView(m, 10, 10, 620, 120, o.t("gui.name"), o.t("gui.lastBackup"), o.t("gui.connected"))
 	forget := button(m, o.t("gui.forget"), 10, 138, 120)
 	label(m, o.t("gui.disksInTurn"), 140, 135, 490, 36)
-	conList := listView(m, 10, 175, 620, 120, o.t("gui.path"), "label", "state")
+	conList := listView(m, 10, 175, 620, 120, o.t("gui.path"), o.t("gui.col.label"), o.t("gui.col.state"))
 	label(m, o.t("gui.name"), 10, 305, 60, 20)
 	name := edit(m, "", 70, 302, 140, false)
 	register := button(m, o.t("gui.register"), 220, 300, 120)
@@ -669,7 +669,7 @@ func (o *operator) restore(pg *settingsPage) {
 	page := SettingsLayout(theme.Px(settingsWidth, dpi), theme.Px(settingsHeight, dpi), dpi).Page
 	r := RestoreLayout(page.W, page.H, dpi)
 	source := comboAt(m, r.Source, o.t("gui.sourceDisk"), o.t("gui.sourceCopy"))
-	periods := listViewAt(m, r.Periods, o.t("gui.periods"), o.t("gui.tag"), "disk")
+	periods := listViewAt(m, r.Periods, o.t("gui.periods"), o.t("gui.tag"), o.t("gui.col.disk"))
 	tree := treeViewAt(m, r.Tree)
 	bg := buttonAt(m, o.t("gui.testBreakglass"), r.Breakglass)
 	crumbs := make([]*ui.Button, len(r.Crumbs))
@@ -786,22 +786,10 @@ func (o *operator) restore(pg *settingsPage) {
 			}
 		}
 	}
-	m.On().WmCreate(func(_ ui.WmCreate) int {
-		showDropDowns(source)
-		files.SetExtendedStyle(true, co.LVS_EX_CHECKBOXES)
-		loadPeriods()
-		return 0
-	})
-	source.On().CbnSelChange(func() {
-		o.session.Touch()
-		loadPeriods()
-	})
-	periods.On().LvnItemActivate(func(_ *winNMITEMACTIVATE) {
-		items := periods.SelectedItems()
-		if len(items) != 1 {
-			return
-		}
-		cur.week, cur.tag, cur.path = items[0].Text(0), items[0].Text(1), ""
+	// openPeriod shows one backup of one source: the tag as the root of the
+	// tree, its top folder in the list.
+	openPeriod := func(item ui.ListViewItem) {
+		cur.week, cur.tag, cur.path = item.Text(0), item.Text(1), ""
 		tree.DeleteAllItems()
 		clear(nodes)
 		clear(loaded)
@@ -809,6 +797,25 @@ func (o *operator) restore(pg *settingsPage) {
 		root.SetData("")
 		nodes[""] = root
 		showFiles()
+	}
+	m.On().WmCreate(func(_ ui.WmCreate) int {
+		showDropDowns(source)
+		files.SetExtendedStyle(true, co.LVS_EX_CHECKBOXES)
+		loadPeriods()
+		if items := periods.Items(); o.main.screenshots && len(items) > 0 {
+			items[0].Select(true)
+			openPeriod(items[0]) // the picture in the manual shows a backup
+		}
+		return 0
+	})
+	source.On().CbnSelChange(func() {
+		o.session.Touch()
+		loadPeriods()
+	})
+	periods.On().LvnItemActivate(func(_ *winNMITEMACTIVATE) {
+		if items := periods.SelectedItems(); len(items) == 1 {
+			openPeriod(items[0])
+		}
 	})
 	tree.On().TvnSelChanged(func(p *win.NMTREEVIEW) {
 		item := tree.Item(p.ItemNew.HItem)

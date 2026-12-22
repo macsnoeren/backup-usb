@@ -19,6 +19,7 @@ package gui
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/macsnoeren/backup-usb/internal/app"
@@ -143,8 +144,19 @@ func FakeAnswer(args []string) string {
 			{Disk: "BACKUP2", Period: "2026-W46", Folder: "2026/46", Tags: []string{"Data", "Accounts", "Photos"}, Encrypted: true},
 			{Disk: "BACKUP1", Period: "2026-W47", Folder: "2026/47", Tags: []string{"Data", "Accounts", "Photos"}, Encrypted: true},
 		}}
+	case "config show updateCheck":
+		report = true
 	default:
 		report = map[string]any{}
+		if strings.HasPrefix(cmd, "list --week") {
+			report = app.ListResult{Disk: "BACKUP1", Period: "2026-W47", Tag: "Data", FromIndex: true, Entries: []app.ListEntry{
+				{Path: "Documents", Dir: true, Modified: screenTime.Add(-9 * 24 * time.Hour)},
+				{Path: "Pictures", Dir: true, Modified: screenTime.Add(-30 * 24 * time.Hour)},
+				{Path: "budget-2026.xlsx", Size: 48_213, Modified: screenTime.Add(-8 * 24 * time.Hour)},
+				{Path: "letter-insurance.docx", Size: 21_904, Modified: screenTime.Add(-12 * 24 * time.Hour)},
+				{Path: "notes.txt", Size: 1_302, Modified: screenTime.Add(-7 * 24 * time.Hour)},
+			}}
+		}
 	}
 	data, _ := json.Marshal(report) // fixed values always encode
 	line, _ := json.Marshal(map[string]any{"event": "result", "code": 0, "report": json.RawMessage(data)})

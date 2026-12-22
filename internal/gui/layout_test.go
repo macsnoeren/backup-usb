@@ -89,7 +89,7 @@ func TestMinStatusSize(t *testing.T) {
 		dpi    int
 		banner bool
 		w, h   int
-	}{{96, false, 560, 300}, {96, true, 560, 356}, {144, false, 840, 450}, {192, true, 1120, 712}} {
+	}{{96, false, 560, 324}, {96, true, 560, 380}, {144, false, 840, 486}, {192, true, 1120, 760}} {
 		if w, h := MinStatusSize(tt.dpi, tt.banner); w != tt.w || h != tt.h {
 			t.Errorf("MinStatusSize(%d, %v) = %dx%d, want %dx%d", tt.dpi, tt.banner, w, h, tt.w, tt.h)
 		}

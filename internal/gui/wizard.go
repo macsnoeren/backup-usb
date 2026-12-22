@@ -117,7 +117,7 @@ func WizardLayout(w, h, dpi int) WizardRects {
 	px := func(v int) int { return theme.Px(v, dpi) }
 	m, btnW, btnH := px(statusMargin), px(100), px(24)
 	var r WizardRects
-	r.Title = Rect{m, m, w - 2*m, px(28)}
+	r.Title = Rect{m, m, w - 2*m, px(36)}
 	r.Progress = Rect{m, r.Title.Bottom() + px(6), w - 2*m, px(6)}
 	y := h - m - btnH
 	r.Cancel = Rect{w - m - btnW, y, btnW, btnH}

@@ -18,6 +18,8 @@
 package gui
 
 import (
+	"strings"
+	"syscall"
 	"unsafe"
 
 	"github.com/rodrigocfd/windigo/co"
@@ -51,6 +53,7 @@ type themer struct {
 	onCard []interface{ Hwnd() win.HWND }
 	// marked are the labels of fields with a validation error.
 	marked map[win.HWND]bool
+	plain  map[win.HWND]bool // check boxes without visual style (dark palette), see plainCheckBox
 	fonts  *fontSet
 	old    []*fontSet // fonts of earlier DPIs, freed with the window
 	// roles are the controls with another font than Body: the heading,
@@ -135,6 +138,7 @@ func attachTheme(w interface {
 		if t.brush == 0 {
 			return win.HBRUSH(t.hwnd().DefWindowProc(p.Raw.Msg, p.Raw.WParam, p.Raw.LParam))
 		}
+		t.plainCheckBox(p.HwndControl())
 		_, _ = p.Hdc().SetTextColor(colorref(t.p.Text))
 		if t.marked[p.HwndControl()] {
 			_, _ = p.Hdc().SetTextColor(colorref(t.p.Error))
@@ -297,4 +301,32 @@ func systemColors() theme.SystemColors {
 		ButtonText:    fromColorref(win.GetSysColor(co.COLOR_BTNTEXT)),
 		WindowFrame:   fromColorref(win.GetSysColor(co.COLOR_WINDOWFRAME)),
 	}
+}
+
+var procSetWindowTheme = syscall.NewLazyDLL("uxtheme.dll").NewProc("SetWindowTheme")
+
+// plainCheckBox takes the visual style off a check box (or radio button)
+// in the dark palette, and gives it back in the light one. A styled check
+// box draws its text in the theme's own black and ignores the colour set
+// in WM_CTLCOLORSTATIC, so on a dark background the text would vanish.
+func (t *themer) plainCheckBox(h win.HWND) {
+	cls, err := h.GetClassName()
+	if err != nil || !strings.EqualFold(cls, "Button") {
+		return
+	}
+	dark := t.p.Name == "dark"
+	if t.plain == nil {
+		t.plain = map[win.HWND]bool{}
+	}
+	if was, seen := t.plain[h]; seen && was == dark {
+		return
+	}
+	t.plain[h] = dark
+	var sub, id *uint16
+	if dark {
+		empty, _ := syscall.UTF16PtrFromString("")
+		sub, id = empty, empty // no theme class: the classic look
+	}
+	_, _, _ = procSetWindowTheme.Call(uintptr(h), uintptr(unsafe.Pointer(sub)), uintptr(unsafe.Pointer(id))) //nolint:gosec // Win32 call
+	_ = h.InvalidateRect(nil, true)
 }
