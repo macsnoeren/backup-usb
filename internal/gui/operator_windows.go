@@ -39,7 +39,6 @@ import (
 	"github.com/macsnoeren/backup-usb/internal/secmem"
 	"github.com/macsnoeren/backup-usb/internal/update"
 	"github.com/macsnoeren/backup-usb/internal/vault"
-	"github.com/macsnoeren/backup-usb/internal/week"
 )
 
 // operator is an open operator session.
@@ -209,27 +208,98 @@ func (o *operator) loadConfig() *config.Config {
 	return cfg
 }
 
+// The form saves an edited field after a pause, or when it loses focus.
+const (
+	timerForm  = 10
+	formSaveMs = 900
+)
+
+// formControl is one field on the General page.
+type formControl struct {
+	field Field
+	label *ui.Static
+	edit  *ui.Edit
+	combo *ui.ComboBox
+	check *ui.CheckBox
+}
+
+// fieldText is the text an edit shows for a setting.
+func fieldText(cfg *config.Config, f Field) string {
+	raw, _ := cfg.Get(f.Key)
+	switch f.Kind {
+	case FieldList:
+		var items []string
+		_ = json.Unmarshal([]byte(raw), &items)
+		return ListText(items)
+	case FieldNumber, FieldBool:
+		return raw
+	default:
+		var s string
+		if json.Unmarshal([]byte(raw), &s) == nil {
+			return s
+		}
+		return raw
+	}
+}
+
 func (o *operator) general(pg *settingsPage) {
 	m := pg.ctl
-	srcList := listView(m, 10, 10, 620, 130, o.t("gui.tag"), o.t("gui.path"), o.t("gui.exclude"))
-	add := button(m, o.t("gui.addSource"), 10, 148, 140)
-	remove := button(m, o.t("gui.removeSource"), 160, 148, 100)
-	setList := listView(m, 10, 185, 620, 210, o.t("gui.setting"), o.t("gui.value"))
-	value := edit(m, "", 10, 405, 500, false)
-	save := button(m, o.t("gui.save"), 520, 403, 110)
-	label(m, o.t("gui.schedule"), 10, 448, 130, 20)
-	var often []string
-	for _, s := range week.Schedules() {
-		often = append(often, o.t("gui.schedule."+string(s)))
+	dpi := ui.DpiX(96)
+	page := SettingsLayout(theme.Px(settingsWidth, dpi), theme.Px(settingsHeight, dpi), dpi).Page
+	groups := FormFields()
+	ctls := map[string]*formControl{}
+	var srcList *ui.ListView
+	var add, remove, exclusions, pickCopy, copyOff *ui.Button
+	var combos []*ui.ComboBox
+	for gi, g := range GeneralLayout(page.W, page.H, dpi) {
+		staticAt(m, o.t(g.Title), g.Head)
+		rows := map[string]FormRow{}
+		for _, r := range g.Rows {
+			rows[r.Key] = r
+		}
+		for _, f := range groups[gi] {
+			c := &formControl{field: f}
+			row := rows[f.Key]
+			switch f.Kind {
+			case FieldSources:
+				srcList = listViewAt(m, g.List, o.t("gui.tag"), o.t("gui.path"), o.t("gui.exclude"))
+				add = buttonAt(m, o.t("gui.addSource"), g.Add)
+				remove = buttonAt(m, o.t("gui.removeSource"), g.Remove)
+				exclusions = buttonAt(m, o.t("gui.exclusions"), g.Exclusions)
+			case FieldFolder:
+				c.label = staticAt(m, "", row.Label)
+				pickCopy = buttonAt(m, o.t("gui.copyPick"), g.Pick)
+				copyOff = buttonAt(m, o.t("gui.copyOff"), g.Off)
+			case FieldBool:
+				c.check = checkBoxAt(m, o.t(f.Label), row.Ctrl)
+			case FieldChoice:
+				c.label = staticAt(m, o.t(f.Label), row.Label)
+				var texts []string
+				for _, v := range f.Choices {
+					key := "gui.choice." + f.Key + "." + v
+					if f.Key == "schedule" {
+						key = "gui.schedule." + v
+					}
+					texts = append(texts, o.t(key))
+				}
+				c.combo = comboAt(m, row.Ctrl, texts...)
+				combos = append(combos, c.combo)
+			case FieldNumber:
+				c.label = staticAt(m, o.t(f.Label), row.Label)
+				c.edit = editAt(m, row.Ctrl, co.ES_NUMBER)
+				ui.NewUpDown(m, ui.OptsUpDown().Range(f.Min, f.Max).CtrlStyle(co.UDS_AUTOBUDDY|co.UDS_SETBUDDYINT|co.UDS_ALIGNRIGHT|co.UDS_ARROWKEYS|co.UDS_NOTHOUSANDS))
+			default:
+				c.label = staticAt(m, o.t(f.Label), row.Label)
+				c.edit = editAt(m, row.Ctrl, 0)
+			}
+			ctls[f.Key] = c
+		}
 	}
-	schedule := combo(m, 145, 445, 485, 0, often...)
-	current := week.ISOWeek
-	usb := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.usbTrigger")).Position(ui.Dpi(10, 482)).Size(ui.Dpi(620, 20)))
-	tray := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.trayIcon")).Position(ui.Dpi(10, 508)).Size(ui.Dpi(620, 20)))
-	login := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.startAtLogin")).Position(ui.Dpi(10, 534)).Size(ui.Dpi(620, 20)))
-	pickCopy := button(m, o.t("gui.copyPick"), 10, 562, 200)
-	copyOff := button(m, o.t("gui.copyOff"), 220, 562, 120)
-	copyNow := label(m, "", 350, 566, 280, 20)
+	usb, login, tray := ctls[TaskUSB].check, ctls[TaskLogin].check, ctls["trayIcon"].check
+	copyNow := ctls["copyPath"].label
+	cfg := config.Defaults()
+	last := map[string]string{} // what each edit showed when it was last saved or filled
+	dirty := map[string]bool{}
 	fillStart := func() {
 		st := o.main.cli.starts(context.Background())
 		usb.SetCheck(st.USB)
@@ -237,8 +307,26 @@ func (o *operator) general(pg *settingsPage) {
 		login.Hwnd().EnableWindow(tray.IsChecked() || st.Login)
 	}
 	fill := func() {
-		cfg := o.loadConfig()
-		tray.SetCheck(cfg.TrayIcon)
+		cfg = o.loadConfig()
+		for key, c := range ctls {
+			switch {
+			case c.edit != nil:
+				text := fieldText(cfg, c.field)
+				if c.edit.Text() != text { // keep the caret while the user types
+					c.edit.SetText(text)
+				}
+				last[key] = text
+			case c.combo != nil:
+				v := fieldText(cfg, c.field)
+				for i, choice := range c.field.Choices {
+					if choice == v {
+						c.combo.SelectIndex(i)
+					}
+				}
+			case c.check != nil && key != TaskUSB && key != TaskLogin:
+				c.check.SetCheck(fieldText(cfg, c.field) == "true")
+			}
+		}
 		if cfg.CopyPath == "" {
 			_ = copyNow.Hwnd().SetWindowText(o.t("gui.copyNone"))
 		} else {
@@ -247,46 +335,30 @@ func (o *operator) general(pg *settingsPage) {
 		copyOff.Hwnd().EnableWindow(cfg.CopyPath != "")
 		srcList.DeleteAllItems()
 		for _, s := range cfg.Sources {
-			srcList.AddItem(s.Tag, s.Path, strings.Join(s.Exclude, ", "))
-		}
-		setList.DeleteAllItems()
-		for _, k := range config.Keys() {
-			if k == "sources" {
-				continue
-			}
-			v, _ := cfg.Get(k)
-			setList.AddItem(k, v)
-		}
-		current = cfg.Schedule
-		for i, s := range week.Schedules() {
-			if s == cfg.Schedule {
-				schedule.SelectIndex(i)
-			}
+			srcList.AddItem(s.Tag, s.Path, ListText(s.Exclude))
 		}
 	}
-	m.On().WmCreate(func(_ ui.WmCreate) int {
-		showDropDowns(schedule)
-		fill()
-		fillStart()
-		return 0
-	})
-	schedule.On().CbnSelChange(func() {
-		// Takes effect at once, like the check boxes; on an error the list
-		// goes back to what is saved.
-		if args := ScheduleArgs(schedule.SelectedIndex(), current); args != nil {
-			o.report(m, o.call(args...), "")
+	mark := func(key string, on bool) {
+		if c := ctls[key]; c != nil && c.label != nil {
+			pg.th.mark(c.label.Hwnd(), on)
 		}
-		fill()
-	})
-	usb.On().BnClicked(func() {
-		// Takes effect at once; the box shows what really is the case.
-		args := []string{"uninstall", "--trigger", "usb"}
-		if usb.IsChecked() {
-			args = []string{"install"}
+	}
+	// save sets one setting; a validation error marks the field it is
+	// about and stays a dialog.
+	save := func(key, value string) bool {
+		ev := o.call("config", "set", key, value)
+		if ev.Event == "error" {
+			mark(key, true)
+			if k, ok := FieldFor(ev.Message); ok {
+				mark(k, true)
+			}
+			o.report(m, ev, "")
+			return false
 		}
-		o.report(m, o.plain(args...), "")
-		fillStart()
-	})
+		mark(key, false)
+		toast(m, o.t("gui.title"), o.t("gui.saved"), ToastSuccess)
+		return true
+	}
 	trayChanged := func(on bool) {
 		if !on && login.IsChecked() {
 			o.report(m, o.plain("uninstall", "--trigger", "login"), "")
@@ -299,22 +371,90 @@ func (o *operator) general(pg *settingsPage) {
 			}
 		}
 	}
-	tray.On().BnClicked(func() {
-		on := tray.IsChecked()
-		if o.report(m, o.call("config", "set", "trayIcon", strconv.FormatBool(on)), "") {
-			trayChanged(on)
+	flush := func(key string) {
+		c := ctls[key]
+		delete(dirty, key)
+		if c == nil || c.edit == nil {
+			return
 		}
+		text := strings.TrimSpace(c.edit.Text())
+		if text == last[key] {
+			return
+		}
+		if save(key, text) {
+			last[key] = text
+			fill()
+		}
+	}
+	m.On().WmCreate(func(_ ui.WmCreate) int {
+		showDropDowns(combos...)
 		fill()
+		fillStart()
+		return 0
+	})
+	m.On().WmTimer(timerForm, func() {
+		_ = m.Hwnd().KillTimer(timerForm)
+		for key := range dirty {
+			flush(key)
+		}
+	})
+	for key, c := range ctls {
+		key, c := key, c
+		switch {
+		case c.edit != nil:
+			c.edit.On().EnChange(func() {
+				dirty[key] = true
+				_ = m.Hwnd().SetTimer(timerForm, formSaveMs)
+			})
+			c.edit.On().EnKillFocus(func() { flush(key) })
+		case c.combo != nil:
+			c.combo.On().CbnSelChange(func() {
+				// Takes effect at once; on an error the list goes back to
+				// what is saved.
+				if i := c.combo.SelectedIndex(); i >= 0 && i < len(c.field.Choices) && c.field.Choices[i] != fieldText(cfg, c.field) {
+					save(key, c.field.Choices[i])
+				}
+				fill()
+			})
+		case c.check != nil && key != TaskUSB && key != TaskLogin:
+			c.check.On().BnClicked(func() {
+				on := c.check.IsChecked()
+				if save(key, strconv.FormatBool(on)) && key == "trayIcon" {
+					trayChanged(on)
+				}
+				fill()
+				fillStart()
+			})
+		}
+	}
+	usb.On().BnClicked(func() {
+		// Takes effect at once; the box shows what really is the case.
+		args := []string{"uninstall", "--trigger", "usb"}
+		if usb.IsChecked() {
+			args = []string{"install"}
+		}
+		o.report(m, o.plain(args...), "")
+		fillStart()
+	})
+	login.On().BnClicked(func() {
+		cmd := "uninstall"
+		if login.IsChecked() {
+			cmd = "install"
+		}
+		o.report(m, o.plain(cmd, "--trigger", "login"), "")
 		fillStart()
 	})
 	setCopy := func(dir string) {
 		ev := o.call(CopyPathArgs(dir)...)
 		switch {
 		case ev.Event == "error":
+			mark("copyPath", true)
 			o.report(m, ev, "")
 		case ev.Code == 1: // saved, but without encryption there is no copy
+			mark("copyPath", false)
 			_, _ = m.Hwnd().MessageBox(o.t("msg.copyNotEncrypted"), o.t("gui.title"), co.MB_ICONWARNING)
 		default:
+			mark("copyPath", false)
 			toast(m, o.t("gui.title"), o.t("gui.saved"), ToastSuccess)
 		}
 		fill()
@@ -327,19 +467,6 @@ func (o *operator) general(pg *settingsPage) {
 	copyOff.On().BnClicked(func() {
 		if id, _ := m.Hwnd().MessageBox(o.t("gui.copyOffAsk"), o.t("gui.title"), co.MB_YESNO|co.MB_ICONQUESTION); id == co.ID_YES {
 			setCopy("")
-		}
-	})
-	login.On().BnClicked(func() {
-		cmd := "uninstall"
-		if login.IsChecked() {
-			cmd = "install"
-		}
-		o.report(m, o.plain(cmd, "--trigger", "login"), "")
-		fillStart()
-	})
-	setList.On().LvnItemChanged(func(_ *winNMLISTVIEW) {
-		if items := setList.SelectedItems(); len(items) == 1 {
-			value.SetText(strings.Trim(items[0].Text(1), `"`))
 		}
 	})
 	add.On().BnClicked(func() {
@@ -364,19 +491,54 @@ func (o *operator) general(pg *settingsPage) {
 			fill()
 		}
 	})
+	exclusions.On().BnClicked(func() {
+		items := srcList.SelectedItems()
+		if len(items) != 1 {
+			return
+		}
+		tag := items[0].Text(0)
+		text, ok := askText(pg.win, o.t("gui.exclusions"), o.t("gui.exclusionsPrompt", tag), items[0].Text(2), o.t)
+		if !ok {
+			return
+		}
+		if value, ok := SourcesWithExclude(cfg.Sources, tag, SplitList(text)); ok && save("sources", value) {
+			fill()
+		}
+	})
+}
+
+// --- Advanced: the raw list of every other setting ---
+
+func (o *operator) advanced(pg *settingsPage) {
+	m := pg.ctl
+	label(m, o.t("gui.advancedNote"), 0, 0, 700, 36)
+	setList := listView(m, 0, 44, 700, 400, o.t("gui.setting"), o.t("gui.value"))
+	value := edit(m, "", 0, 456, 580, false)
+	save := button(m, o.t("gui.save"), 590, 454, 110)
+	fill := func() {
+		cfg := o.loadConfig()
+		setList.DeleteAllItems()
+		for _, k := range AdvancedKeys() {
+			v, _ := cfg.Get(k)
+			setList.AddItem(k, v)
+		}
+	}
+	m.On().WmCreate(func(_ ui.WmCreate) int {
+		fill()
+		return 0
+	})
+	setList.On().LvnItemChanged(func(_ *winNMLISTVIEW) {
+		if items := setList.SelectedItems(); len(items) == 1 {
+			value.SetText(strings.Trim(items[0].Text(1), `"`))
+		}
+	})
 	save.On().BnClicked(func() {
 		items := setList.SelectedItems()
 		if len(items) != 1 {
 			return
 		}
-		key := items[0].Text(0)
-		before := tray.IsChecked()
-		if o.report(m, o.call("config", "set", key, value.Text()), o.t("gui.saved")) {
+		if o.report(m, o.call("config", "set", items[0].Text(0), value.Text()), o.t("gui.saved")) {
 			fill()
-			if on := tray.IsChecked(); on != before {
-				trayChanged(on)
-				fillStart()
-			}
 		}
 	})
 }

@@ -29,7 +29,7 @@ import (
 func TestNavItems(t *testing.T) {
 	p := msg.Printer{Lang: msg.EN}
 	win := NavItems(app.KeysState{State: app.KeysReady}, "windows")
-	if len(win) != 8 || win[0].Page != PageGeneral || win[len(win)-1].Page != PageHelp {
+	if len(win) != 9 || win[0].Page != PageGeneral || win[len(win)-1].Page != PageHelp {
 		t.Fatalf("windows: %+v", win)
 	}
 	seen := map[Page]bool{}
@@ -43,7 +43,7 @@ func TestNavItems(t *testing.T) {
 		}
 	}
 	lin := NavItems(app.KeysState{State: app.KeysReady}, "linux")
-	if len(lin) != 7 {
+	if len(lin) != 8 {
 		t.Fatalf("linux: %+v", lin)
 	}
 	for _, it := range lin {
@@ -71,8 +71,8 @@ func TestSettingsLayout(t *testing.T) {
 		if r.Nav.W != theme.Px(navWidth, dpi) || r.Page.X <= r.Nav.Right() || r.Page.W < theme.Px(600, dpi) {
 			t.Errorf("dpi %d: nav %+v page %+v", dpi, r.Nav, r.Page)
 		}
-		items := NavItemRects(r.Nav, 8, dpi)
-		if len(items) != 8 || items[7].Bottom() > r.Nav.Bottom() || items[0].Y != r.Nav.Y || items[1].Y != items[0].Bottom() {
+		items := NavItemRects(r.Nav, 9, dpi)
+		if len(items) != 9 || items[8].Bottom() > r.Nav.Bottom() || items[0].Y != r.Nav.Y || items[1].Y != items[0].Bottom() {
 			t.Errorf("dpi %d: items %v in %+v", dpi, items, r.Nav)
 		}
 		if got := navIndexAt(items, items[3].X+1, items[3].Y+items[3].H/2); got != 3 {

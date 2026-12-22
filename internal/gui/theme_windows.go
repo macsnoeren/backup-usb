@@ -49,6 +49,8 @@ type themer struct {
 	dwm   bool       // the window attributes were set
 	// onCard are the labels that stand on the card and get its colour.
 	onCard []interface{ Hwnd() win.HWND }
+	// marked are the labels of fields with a validation error.
+	marked map[win.HWND]bool
 	fonts  *fontSet
 	old    []*fontSet // fonts of earlier DPIs, freed with the window
 	// roles are the controls with another font than Body: the heading,
@@ -134,6 +136,9 @@ func attachTheme(w interface {
 			return win.HBRUSH(t.hwnd().DefWindowProc(p.Raw.Msg, p.Raw.WParam, p.Raw.LParam))
 		}
 		_, _ = p.Hdc().SetTextColor(colorref(t.p.Text))
+		if t.marked[p.HwndControl()] {
+			_, _ = p.Hdc().SetTextColor(colorref(t.p.Error))
+		}
 		for _, c := range t.onCard {
 			if c.Hwnd() == p.HwndControl() {
 				_, _ = p.Hdc().SetBkColor(colorref(t.p.Card))
@@ -176,6 +181,19 @@ func (t *themer) set(p theme.Palette) {
 		t.brush, _ = win.CreateBrushIndirect(&win.LOGBRUSH{Style: co.BRS_SOLID, Color: colorref(p.Background)})
 		t.card, _ = win.CreateBrushIndirect(&win.LOGBRUSH{Style: co.BRS_SOLID, Color: colorref(p.Card)})
 	}
+}
+
+// mark shows a label in the error colour, or normally again.
+func (t *themer) mark(h win.HWND, on bool) {
+	if t.marked == nil {
+		t.marked = map[win.HWND]bool{}
+	}
+	if on {
+		t.marked[h] = true
+	} else {
+		delete(t.marked, h)
+	}
+	_ = h.InvalidateRect(nil, true)
 }
 
 // standsOnCard marks labels that stand on the status card.

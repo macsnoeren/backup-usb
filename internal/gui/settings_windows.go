@@ -69,7 +69,7 @@ func newSettingsWindow(o *operator, start Page) *settingsWindow {
 	sw := &settingsWindow{o: o, wnd: m, th: th, items: NavItems(app.KeysState{}, runtime.GOOS), pages: map[Page]*settingsPage{}, hover: -1, pics: map[navSpec][]byte{}}
 	sw.build = map[Page]func(*settingsPage){
 		PageGeneral: o.general, PageDisks: o.disks, PageKeys: o.keys, PageRestore: o.restore,
-		PageUpdates: o.updates, PageLog: o.logAndLanguage, PageAbout: o.about,
+		PageUpdates: o.updates, PageLog: o.logAndLanguage, PageAdvanced: o.advanced, PageAbout: o.about,
 	}
 	for i, it := range sw.items {
 		if it.Page == start {

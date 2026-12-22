@@ -472,7 +472,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   `settings-*`-schermafbeelding is vernieuwd en de handmatige test uit
   `docs/handmatige-tests.md` voor die sectie staat erbij.
 
-- [ ] **T17.11 Algemeen als formulier** Groepen uit de instellingentabel:
+- [x] **T17.11 Algemeen als formulier** Groepen uit de instellingentabel:
   Bronnen (lijst, Toevoegen/Verwijderen, uitsluitingen per bron), Schema
   (keuzelijst), Bewaren (getallen met UpDown), Schijven (vinkjes en
   wachttijd), Kopie (map, knoppen), Meldingen (taal, pictogram bij de klok,

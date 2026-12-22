@@ -101,6 +101,38 @@ func combo(p ui.Parent, x, y, w, selected int, items ...string) *ui.ComboBox {
 	return ui.NewComboBox(p, ui.OptsComboBox().Position(ui.Dpi(x, y)).Width(ui.DpiX(w)).CtrlStyle(co.CBS_DROPDOWNLIST).Texts(items...).Select(selected))
 }
 
+// The same controls at a place in pixels, for pages laid out by a
+// layout function.
+
+func staticAt(p ui.Parent, text string, rc Rect) *ui.Static {
+	return ui.NewStatic(p, ui.OptsStatic().Text(text).Position(rc.X, rc.Y).Size(rc.W, rc.H))
+}
+
+func buttonAt(p ui.Parent, text string, rc Rect) *ui.Button {
+	return ui.NewButton(p, ui.OptsButton().Text(text).Position(rc.X, rc.Y).Width(rc.W).Height(rc.H))
+}
+
+func editAt(p ui.Parent, rc Rect, style co.ES) *ui.Edit {
+	return ui.NewEdit(p, ui.OptsEdit().Position(rc.X, rc.Y).Width(rc.W).CtrlStyle(co.ES_AUTOHSCROLL|style))
+}
+
+func comboAt(p ui.Parent, rc Rect, items ...string) *ui.ComboBox {
+	return ui.NewComboBox(p, ui.OptsComboBox().Position(rc.X, rc.Y).Width(rc.W).CtrlStyle(co.CBS_DROPDOWNLIST).Texts(items...).Select(0))
+}
+
+func checkBoxAt(p ui.Parent, text string, rc Rect) *ui.CheckBox {
+	return ui.NewCheckBox(p, ui.OptsCheckBox().Text(text).Position(rc.X, rc.Y).Size(rc.W, rc.H))
+}
+
+func listViewAt(p ui.Parent, rc Rect, cols ...string) *ui.ListView {
+	o := ui.OptsListView().Position(rc.X, rc.Y).Size(rc.W, rc.H).
+		CtrlStyle(co.LVS_REPORT | co.LVS_SHOWSELALWAYS).CtrlExStyle(co.LVS_EX_FULLROWSELECT)
+	for _, c := range cols {
+		o = o.Column(c, rc.W/len(cols))
+	}
+	return ui.NewListView(p, o)
+}
+
 // showDropDowns gives drop-down lists room to open; Windows shrinks the
 // list to the number of items. Call it from WM_CREATE on.
 func showDropDowns(boxes ...*ui.ComboBox) {

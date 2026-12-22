@@ -36,6 +36,7 @@ const (
 	PageRestore
 	PageUpdates
 	PageLog
+	PageAdvanced // the raw list of every setting
 	PageAbout
 	PageHelp // not a page: opens the manual
 )
@@ -61,6 +62,7 @@ func NavItems(st app.KeysState, platform string) []NavItem {
 	}
 	return append(items,
 		NavItem{PageLog, "gui.tab.log"},
+		NavItem{PageAdvanced, "gui.tab.advanced"},
 		NavItem{PageAbout, "gui.tab.about"},
 		NavItem{PageHelp, "gui.tab.help"},
 	)
