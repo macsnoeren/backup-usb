@@ -77,22 +77,6 @@ func (o *operator) report(parent ui.Parent, ev Event, okText string) bool {
 	return true
 }
 
-// watchTimeout closes the modal when the session expired. The boxes are the
-// drop-down lists of the modal; a window has only one WM_CREATE handler.
-func (o *operator) watchTimeout(m *ui.Modal, boxes ...*ui.ComboBox) {
-	m.On().WmCreate(func(_ ui.WmCreate) int {
-		showDropDowns(boxes...)
-		_ = m.Hwnd().SetTimer(timerOperator, 5000)
-		return 0
-	})
-	m.On().WmTimer(timerOperator, func() {
-		if o.session.Expired() {
-			_ = m.Hwnd().KillTimer(timerOperator)
-			closeModal(m)
-		}
-	})
-}
-
 // onGear opens the settings: after the vault password, or, when there are
 // no keys yet, after the first-time setup.
 func onGear(mw *mainWindow) {
@@ -717,8 +701,8 @@ func (o *operator) restore(pg *settingsPage) {
 
 // --- Log and language (T11.11) ---
 
-func (o *operator) logAndLanguage(parent ui.Parent) {
-	m := newModal(parent, o.t("gui.tab.log"), 360, 160)
+func (o *operator) logAndLanguage(pg *settingsPage) {
+	m := pg.ctl
 	open := button(m, o.t("gui.openLog"), 20, 15, 320)
 	label(m, o.t("gui.language"), 20, 65, 100, 20)
 	current := 0
@@ -727,7 +711,10 @@ func (o *operator) logAndLanguage(parent ui.Parent) {
 	}
 	lang := combo(m, 120, 62, 120, current, "English", "Nederlands")
 	save := button(m, o.t("gui.save"), 250, 60, 90)
-	o.watchTimeout(m, lang)
+	m.On().WmCreate(func(_ ui.WmCreate) int {
+		showDropDowns(lang)
+		return 0
+	})
 	open.On().BnClicked(func() {
 		cfg := o.loadConfig()
 		_ = shellExecute("open", filepath.Join(cfg.LogDir(config.Dir()), config.LogFileName))
@@ -739,7 +726,6 @@ func (o *operator) logAndLanguage(parent ui.Parent) {
 		}
 		o.report(m, o.call("config", "set", "language", l), fmt.Sprintf("%s (%s)", o.t("gui.saved"), l))
 	})
-	m.ShowModal()
 }
 
 // --- Updates (T16.8) ---
