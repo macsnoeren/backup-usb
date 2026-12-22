@@ -483,7 +483,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   `FieldFor(err)` (koppelt een `Validate`-fout aan een veld). *Klaar als:*
   bouwt; schermafbeelding; handmatige test: elke groep opslaan.
 
-- [ ] **T17.12 Bladeren en herstellen** Mappenboom (TreeView) links in de
+- [x] **T17.12 Bladeren en herstellen** Mappenboom (TreeView) links in de
   pagina, bestandenlijst met vinkjes (`LVS_EX_CHECKBOXES`, zoals het ontwerp
   vroeg) en broodkruimelpad; zoekveld met directe filtering op de geladen
   lijst; dezelfde `list`- en `restore`-aanroepen. *Test eerst:* pure

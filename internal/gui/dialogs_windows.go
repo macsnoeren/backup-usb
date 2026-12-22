@@ -133,6 +133,19 @@ func listViewAt(p ui.Parent, rc Rect, cols ...string) *ui.ListView {
 	return ui.NewListView(p, o)
 }
 
+// listChecked reads the tick of a row in a list with LVS_EX_CHECKBOXES:
+// state image 2 is ticked, 1 is not.
+func listChecked(lv *ui.ListView, index int) bool {
+	state, _ := lv.Hwnd().SendMessage(co.LVM_GETITEMSTATE, win.WPARAM(index), win.LPARAM(co.LVIS_STATEIMAGEMASK))
+	return (state>>12)&0xF == 2
+}
+
+// treeViewAt makes a folder tree with lines and buttons.
+func treeViewAt(p ui.Parent, rc Rect) *ui.TreeView {
+	return ui.NewTreeView(p, ui.OptsTreeView().Position(rc.X, rc.Y).Size(rc.W, rc.H).
+		CtrlStyle(co.TVS_HASBUTTONS|co.TVS_HASLINES|co.TVS_LINESATROOT|co.TVS_SHOWSELALWAYS))
+}
+
 // showDropDowns gives drop-down lists room to open; Windows shrinks the
 // list to the number of items. Call it from WM_CREATE on.
 func showDropDowns(boxes ...*ui.ComboBox) {

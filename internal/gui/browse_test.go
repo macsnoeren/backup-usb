@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Maurice Snoeren
+//
+// This file is part of USB Backup.
+//
+// USB Backup is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// USB Backup is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// USB Backup. If not, see <https://www.gnu.org/licenses/>.
+
+package gui
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/macsnoeren/backup-usb/internal/app"
+	"github.com/macsnoeren/backup-usb/internal/gui/theme"
+)
+
+func TestBreadcrumb(t *testing.T) {
+	for _, tc := range []struct {
+		folder string
+		want   []Crumb
+	}{
+		{"", []Crumb{{Name: "Data"}}},
+		{"/", []Crumb{{Name: "Data"}}},
+		{"a", []Crumb{{Name: "Data"}, {"a", "a"}}},
+		{"a/b/c", []Crumb{{Name: "Data"}, {"a", "a"}, {"b", "a/b"}, {"c", "a/b/c"}}},
+		{`a\b/`, []Crumb{{Name: "Data"}, {"a", "a"}, {"b", "a/b"}}},
+	} {
+		if got := Breadcrumb("Data", tc.folder); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%q: %+v", tc.folder, got)
+		}
+	}
+	deep := Breadcrumb("Data", "1/2/3/4/5/6/7/8")
+	vis := VisibleCrumbs(deep, maxCrumbs)
+	if len(vis) != maxCrumbs || vis[0].Name != "…" || vis[0].Path != "1/2/3" || vis[len(vis)-1].Path != "1/2/3/4/5/6/7/8" {
+		t.Errorf("visible: %+v", vis)
+	}
+	if got := VisibleCrumbs(deep[:3], maxCrumbs); len(got) != 3 || got[0].Name != "Data" {
+		t.Errorf("short path cut: %+v", got)
+	}
+	if len(deep) != 9 {
+		t.Errorf("deep: %d", len(deep))
+	}
+}
+
+func TestTreeFromAndSelection(t *testing.T) {
+	entries := []app.ListEntry{
+		{Path: "readme.txt", Size: 3},
+		{Path: "Zeta", Dir: true},
+		{Path: "alpha/", Dir: true},
+		{Path: "docs/Beta", Dir: true},
+	}
+	want := []TreeNode{{"alpha", "alpha"}, {"Beta", "docs/Beta"}, {"Zeta", "Zeta"}}
+	if got := TreeFrom(entries); !reflect.DeepEqual(got, want) {
+		t.Errorf("tree: %+v", got)
+	}
+	if TreeFrom(nil) != nil {
+		t.Error("tree of nothing")
+	}
+	items := []ListItem{{Path: "a", Selected: true}, {Path: "b", Checked: true}, {Path: "c", Checked: true, Selected: true}, {Path: "d"}}
+	if got := Selection(items); !reflect.DeepEqual(got, []string{"b", "c"}) {
+		t.Errorf("checked: %v", got)
+	}
+	if got := Selection(items[:1]); !reflect.DeepEqual(got, []string{"a"}) {
+		t.Errorf("selected: %v", got)
+	}
+	if Selection(nil) != nil || Selection([]ListItem{{Path: "d"}}) != nil {
+		t.Error("nothing chosen")
+	}
+	if got := FilterEntries(entries, " BET"); len(got) != 1 || got[0].Path != "docs/Beta" {
+		t.Errorf("filter: %+v", got)
+	}
+	if got := FilterEntries(entries, ""); len(got) != len(entries) {
+		t.Errorf("empty filter: %d", len(got))
+	}
+}
+
+func TestRestoreLayout(t *testing.T) {
+	for _, dpi := range []int{96, 144, 192} {
+		page := SettingsLayout(theme.Px(settingsWidth, dpi), theme.Px(settingsHeight, dpi), dpi).Page
+		r := RestoreLayout(page.W, page.H, dpi)
+		rects := r.all()
+		for i, rc := range rects {
+			if rc.X < 0 || rc.Y < 0 || rc.Right() > page.W || rc.Bottom() > page.H || rc.W <= 0 || rc.H <= 0 {
+				t.Errorf("dpi %d: rect %d %+v outside %dx%d", dpi, i, rc, page.W, page.H)
+			}
+			for j := 0; j < i; j++ {
+				if rc.Overlaps(rects[j]) {
+					t.Errorf("dpi %d: %d %+v overlaps %d %+v", dpi, i, rc, j, rects[j])
+				}
+			}
+		}
+		if len(r.Crumbs) != maxCrumbs || r.Tree.H < theme.Px(150, dpi) || r.Files.H < theme.Px(300, dpi) {
+			t.Errorf("dpi %d: crumbs %d, tree %+v, files %+v", dpi, len(r.Crumbs), r.Tree, r.Files)
+		}
+	}
+}

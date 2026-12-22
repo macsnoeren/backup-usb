@@ -189,7 +189,7 @@ Het uitgewerkte plan met testcriteria staat in `dev-update-plan.md` §3 en §4 (
 - [x] **T17.9 Meldingen in het venster** `Toast{Text, Kind, Until}` met `Expire`, strook van 4 s; fouten en vragen blijven een dialoog. *Klaar als:* tabeltest; geen informatieve MessageBox meer in de instellingen.
 - [x] **T17.10 Instellingen in één venster** Navigatie links, pagina's rechts; per subtaak (a Algemeen, b Schijven, c Sleutels, d Bladeren en herstellen, e Updates, f Logboek en taal, g Over en Help) verhuist één sectie, met `NavItems` en een `…Layout` per pagina. *Klaar als:* per subtaak bouwt het, schermafbeelding en handmatige test erbij.
 - [x] **T17.11 Algemeen als formulier** Groepen uit de instellingentabel met passende controls; Geavanceerd houdt de ruwe lijst; `Fields(cfg)` en `FieldFor(err)`. *Klaar als:* elke sleutel precies één keer; validatiefout markeert het veld.
-- [ ] **T17.12 Bladeren en herstellen** Mappenboom, bestandenlijst met vinkjes, broodkruimelpad, zoekveld; `Breadcrumb`, `TreeFrom`, `Selection`. *Klaar als:* tabeltests; schermafbeelding.
+- [x] **T17.12 Bladeren en herstellen** Mappenboom, bestandenlijst met vinkjes, broodkruimelpad, zoekveld; `Breadcrumb`, `TreeFrom`, `Selection`. *Klaar als:* tabeltests; schermafbeelding.
 - [ ] **T17.13 Eerste installatie als wizard** Stappen met voortgang en Terug/Volgende; `Wizard`-toestandsmachine. *Klaar als:* geen stap over te slaan; Terug niet voorbij de break-glass-bevestiging.
 - [ ] **T17.14 Toegankelijkheid en afronding** Tabvolgorde, focus, hoog contrast, toegankelijke namen; definitieve schermafbeeldingen (licht en donker); handleiding, README, CHANGELOG, `docs/handmatige-tests.md`, notitie in `docs/security-review.md`. *Klaar als:* alles groen in de CI.
 

@@ -31,6 +31,7 @@ import (
 
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
+	"github.com/rodrigocfd/windigo/win"
 
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/config"
@@ -719,34 +720,34 @@ func (o *operator) keys(pg *settingsPage) {
 
 func (o *operator) restore(pg *settingsPage) {
 	m := pg.ctl
-	// The page is 720 wide: the lists share it 260/430.
-	source := combo(m, 10, 10, 260, 0, o.t("gui.sourceDisk"), o.t("gui.sourceCopy"))
-	periods := listView(m, 10, 40, 260, 380, o.t("gui.periods"), o.t("gui.tag"), "disk")
-	note := label(m, "", 10, 470, 700, 30)
-	search := edit(m, "", 280, 10, 250, false)
-	find := button(m, o.t("gui.search"), 540, 8, 80)
-	up := button(m, o.t("gui.up"), 630, 8, 80)
-	files := listView(m, 280, 40, 430, 380, o.t("gui.files"), o.t("gui.size"), o.t("gui.modified"))
-	toOrig := button(m, o.t("gui.restoreOriginal"), 280, 430, 180)
-	toDir := button(m, o.t("gui.restoreTo"), 470, 430, 100)
-	toDesktop := button(m, o.t("gui.restoreDesktop"), 580, 430, 130)
-	bg := button(m, o.t("gui.testBreakglass"), 10, 430, 260)
+	dpi := ui.DpiX(96)
+	page := SettingsLayout(theme.Px(settingsWidth, dpi), theme.Px(settingsHeight, dpi), dpi).Page
+	r := RestoreLayout(page.W, page.H, dpi)
+	source := comboAt(m, r.Source, o.t("gui.sourceDisk"), o.t("gui.sourceCopy"))
+	periods := listViewAt(m, r.Periods, o.t("gui.periods"), o.t("gui.tag"), "disk")
+	tree := treeViewAt(m, r.Tree)
+	bg := buttonAt(m, o.t("gui.testBreakglass"), r.Breakglass)
+	crumbs := make([]*ui.Button, len(r.Crumbs))
+	for i, rc := range r.Crumbs {
+		crumbs[i] = buttonAt(m, "", rc)
+	}
+	search := editAt(m, r.Search, 0)
+	find := buttonAt(m, o.t("gui.search"), r.Find)
+	files := listViewAt(m, r.Files, o.t("gui.files"), o.t("gui.size"), o.t("gui.modified"))
+	note := staticAt(m, "", r.Note)
+	toOrig := buttonAt(m, o.t("gui.restoreOriginal"), r.Original)
+	toDir := buttonAt(m, o.t("gui.restoreTo"), r.ToFolder)
+	toDesktop := buttonAt(m, o.t("gui.restoreDesktop"), r.Desktop)
+
 	var cur struct{ week, tag, path string }
-	var entries []app.ListEntry
+	var entries []app.ListEntry           // what the files list was loaded with
+	var crumbPaths []string               // the folder behind each visible crumb
+	nodes := map[string]ui.TreeViewItem{} // the tree item of each folder
+	loaded := map[string]bool{}           // folders whose subfolders are in the tree
 	fromCopy := func() []string { return SourceArgs(source.SelectedIndex() == 1) }
-	showFiles := func(args ...string) {
-		if cur.tag == "" {
-			return
-		}
-		ev := o.call(append(append([]string{"list", "--week", cur.week, "--tag", cur.tag}, fromCopy()...), args...)...)
-		if !o.report(m, ev, "") {
-			return
-		}
-		var res app.ListResult
-		_ = json.Unmarshal(ev.Report, &res)
-		entries = res.Entries
+	fillFiles := func() {
 		files.DeleteAllItems()
-		for _, e := range entries {
+		for _, e := range FilterEntries(entries, search.Text()) {
 			name := e.Path
 			if e.Dir {
 				name += "/"
@@ -758,10 +759,68 @@ func (o *operator) restore(pg *settingsPage) {
 			files.AddItem(name, app.HumanBytes(e.Size), mod)
 		}
 	}
+	setCrumbs := func() {
+		vis := VisibleCrumbs(Breadcrumb(cur.tag, cur.path), maxCrumbs)
+		crumbPaths = crumbPaths[:0]
+		for i, b := range crumbs {
+			if i < len(vis) && cur.tag != "" {
+				_ = b.Hwnd().SetWindowText(vis[i].Name)
+				crumbPaths = append(crumbPaths, vis[i].Path)
+				b.Hwnd().ShowWindow(co.SW_SHOW)
+			} else {
+				b.Hwnd().ShowWindow(co.SW_HIDE)
+			}
+		}
+	}
+	// addNodes puts the subfolders of a loaded folder in the tree, once.
+	addNodes := func(folder string) {
+		parent, ok := nodes[folder]
+		if !ok || loaded[folder] {
+			return
+		}
+		loaded[folder] = true
+		for _, n := range TreeFrom(entries) {
+			child := parent.AddChild(n.Name)
+			child.SetData(n.Path)
+			nodes[n.Path] = child
+		}
+		parent.Expand(true)
+	}
+	// showFiles loads a folder of the chosen backup (or a search) into the
+	// list, and its subfolders into the tree.
+	showFiles := func(args ...string) {
+		if cur.tag == "" {
+			return
+		}
+		ev := o.call(append(append([]string{"list", "--week", cur.week, "--tag", cur.tag}, fromCopy()...), args...)...)
+		if !o.report(m, ev, "") {
+			return
+		}
+		var res app.ListResult
+		_ = json.Unmarshal(ev.Report, &res)
+		entries = res.Entries
+		fillFiles()
+		setCrumbs()
+		if len(args) == 0 || args[0] == "--path" {
+			addNodes(cur.path)
+		}
+	}
+	// openFolder shows a folder and selects it in the tree.
+	openFolder := func(folder string) {
+		cur.path = folder
+		showFiles("--path", folder)
+		if item, ok := nodes[folder]; ok {
+			_, _ = tree.Hwnd().SendMessage(co.TVM_SELECTITEM, win.WPARAM(co.TVGN_CARET), win.LPARAM(item.Htreeitem()))
+		}
+	}
 	loadPeriods := func() {
 		periods.DeleteAllItems()
 		files.DeleteAllItems()
+		tree.DeleteAllItems()
+		clear(nodes)
+		clear(loaded)
 		entries, cur.week, cur.tag, cur.path = nil, "", "", ""
+		setCrumbs()
 		_ = note.Hwnd().SetWindowText("")
 		if len(fromCopy()) > 0 {
 			// OneDrive "files on demand": what is only online is
@@ -784,6 +843,7 @@ func (o *operator) restore(pg *settingsPage) {
 	}
 	m.On().WmCreate(func(_ ui.WmCreate) int {
 		showDropDowns(source)
+		files.SetExtendedStyle(true, co.LVS_EX_CHECKBOXES)
 		loadPeriods()
 		return 0
 	})
@@ -797,33 +857,59 @@ func (o *operator) restore(pg *settingsPage) {
 			return
 		}
 		cur.week, cur.tag, cur.path = items[0].Text(0), items[0].Text(1), ""
+		tree.DeleteAllItems()
+		clear(nodes)
+		clear(loaded)
+		root := tree.AddRoot(cur.tag)
+		root.SetData("")
+		nodes[""] = root
 		showFiles()
+	})
+	tree.On().TvnSelChanged(func(p *win.NMTREEVIEW) {
+		item := tree.Item(p.ItemNew.HItem)
+		if folder, ok := item.Data().(string); ok && folder != cur.path {
+			cur.path = folder
+			showFiles("--path", folder)
+		}
+	})
+	tree.On().TvnItemExpanding(func(p *win.NMTREEVIEW) bool {
+		// Expanding a folder that was never shown loads its subfolders.
+		if folder, ok := tree.Item(p.ItemNew.HItem).Data().(string); ok && !loaded[folder] && co.TVE(p.Action) == co.TVE_EXPAND {
+			openFolder(folder)
+		}
+		return false
 	})
 	files.On().LvnItemActivate(func(_ *winNMITEMACTIVATE) {
 		items := files.SelectedItems()
 		if len(items) == 1 && strings.HasSuffix(items[0].Text(0), "/") {
-			cur.path = strings.TrimSuffix(items[0].Text(0), "/")
-			showFiles("--path", cur.path)
+			openFolder(strings.TrimSuffix(items[0].Text(0), "/"))
 		}
 	})
-	up.On().BnClicked(func() {
-		if i := strings.LastIndex(cur.path, "/"); i >= 0 {
-			cur.path = cur.path[:i]
-		} else {
-			cur.path = ""
-		}
-		showFiles("--path", cur.path)
-	})
-	find.On().BnClicked(func() { showFiles("--search", search.Text()) })
-	selected := func() []string {
-		var out []string
-		for _, it := range files.SelectedItems() {
-			out = append(out, strings.TrimSuffix(it.Text(0), "/"))
-		}
-		return out
+	for i, b := range crumbs {
+		i := i
+		b.On().BnClicked(func() {
+			if i < len(crumbPaths) {
+				openFolder(crumbPaths[i])
+			}
+		})
 	}
-	// doRestore asks where to only when something is selected; a question
-	// that is cancelled restores nothing.
+	search.On().EnChange(fillFiles) // filters what is loaded as you type
+	find.On().BnClicked(func() {    // searches the whole backup
+		if strings.TrimSpace(search.Text()) == "" {
+			showFiles("--path", cur.path)
+			return
+		}
+		showFiles("--search", strings.TrimSpace(search.Text()))
+	})
+	selected := func() []string {
+		var items []ListItem
+		for _, it := range files.Items() {
+			items = append(items, ListItem{Path: strings.TrimSuffix(it.Text(0), "/"), Dir: strings.HasSuffix(it.Text(0), "/"), Checked: listChecked(files, it.Index()), Selected: it.IsSelected()})
+		}
+		return Selection(items)
+	}
+	// doRestore asks where to only when something is ticked or chosen; a
+	// question that is cancelled restores nothing.
 	doRestore := func(where func() (dest []string, ok bool)) {
 		sel := selected()
 		if len(sel) == 0 {
@@ -842,10 +928,10 @@ func (o *operator) restore(pg *settingsPage) {
 		if !o.report(m, ev, "") {
 			return
 		}
-		var r app.RestoreReport
-		_ = json.Unmarshal(ev.Report, &r)
-		if ans, _ := m.Hwnd().MessageBox(o.t("gui.restored", r.Files, r.Destination)+"\n\n"+o.t("gui.openFolder"), o.t("gui.title"), co.MB_YESNO|co.MB_ICONINFORMATION); ans == co.ID_YES {
-			_ = shellExecute("open", r.Destination)
+		var rep app.RestoreReport
+		_ = json.Unmarshal(ev.Report, &rep)
+		if ans, _ := m.Hwnd().MessageBox(o.t("gui.restored", rep.Files, rep.Destination)+"\n\n"+o.t("gui.openFolder"), o.t("gui.title"), co.MB_YESNO|co.MB_ICONINFORMATION); ans == co.ID_YES {
+			_ = shellExecute("open", rep.Destination)
 		}
 	}
 	toOrig.On().BnClicked(func() { doRestore(func() ([]string, bool) { return []string{"--original"}, true }) })
