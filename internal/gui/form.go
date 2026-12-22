@@ -80,9 +80,8 @@ func Fields() []Field {
 		{Key: "keepMinDays", Group: "gui.group.retention", Kind: FieldNumber, Max: noMax},
 		{Key: "freeSpaceAction", Group: "gui.group.retention", Kind: FieldChoice, Choices: []string{config.FreeSpaceStop, config.FreeSpaceDeleteOldest}},
 		{Key: "ejectAfter", Group: "gui.group.disks", Kind: FieldBool},
-		{Key: "requireHardwareSerial", Group: "gui.group.disks", Kind: FieldBool},
-		{Key: "waitSeconds", Group: "gui.group.disks", Kind: FieldNumber, Max: 3600},
 		{Key: TaskUSB, Label: "gui.usbTrigger", Group: "gui.group.disks", Kind: FieldBool},
+		// requireHardwareSerial and waitSeconds are for experts: Advanced.
 		{Key: "copyPath", Group: "gui.group.copy", Kind: FieldFolder},
 		{Key: "copyKeep", Group: "gui.group.copy", Kind: FieldNumber, Max: noMax},
 		{Key: "copyKeepMinDays", Group: "gui.group.copy", Kind: FieldNumber, Max: noMax},
@@ -198,9 +197,10 @@ func ListText(items []string) string { return strings.Join(items, ", ") }
 const (
 	formLabelWidth = 150
 	formRowHeight  = 28
+	formBoolHeight = 30 // a check box may wrap to two lines (BS_MULTILINE)
 	formHeadHeight = 24
 	formGap        = 12
-	formSourcesH   = 112
+	formSourcesH   = 96
 )
 
 // FormRow is one field: its label and its control.
@@ -230,40 +230,46 @@ func GeneralLayout(w, h, dpi int) []FormGroup {
 	colW := (w - gap) / 2
 	groups := FormFields()
 	out := make([]FormGroup, len(groups))
-	for col, idx := range [][]int{{0, 1, 2}, {3, 4, 5}} {
-		x, y := col*(colW+gap), 0
+	// The source folders take the full width (long paths); the other
+	// groups stand in two columns under them.
+	top := 0
+	for col, idx := range [][]int{{0}, {1, 2}, {3, 4, 5}} {
+		x, y, width := 0, top, w
+		if col > 0 {
+			x, width = (col-1)*(colW+gap), colW
+		}
 		for _, gi := range idx {
-			g := FormGroup{Title: formGroups[gi], Head: Rect{x, y, colW, px(formHeadHeight)}}
+			g := FormGroup{Title: formGroups[gi], Head: Rect{x, y, width, px(formHeadHeight)}}
 			y += px(formHeadHeight) + px(4)
 			for _, f := range groups[gi] {
 				switch f.Kind {
 				case FieldSources:
-					g.List = Rect{x, y, colW, px(formSourcesH)}
+					g.List = Rect{x, y, width, px(formSourcesH)}
 					y += px(formSourcesH) + px(6)
-					bw := (colW - 2*px(6)) / 3
+					bw := px(130)
 					g.Add = Rect{x, y, bw, px(24)}
 					g.Remove = Rect{x + bw + px(6), y, bw, px(24)}
 					g.Exclusions = Rect{x + 2*(bw+px(6)), y, bw, px(24)}
 					y += px(24) + px(6)
 				case FieldFolder:
-					row := FormRow{Key: f.Key, Label: Rect{x, y + px(4), colW, px(20)}}
+					row := FormRow{Key: f.Key, Label: Rect{x, y + px(4), width, px(20)}}
 					y += px(24)
-					bw := (colW - px(6)) / 2
+					bw := (width - px(6)) / 2
 					g.Pick = Rect{x, y, bw, px(24)}
 					g.Off = Rect{x + bw + px(6), y, bw, px(24)}
 					g.Rows = append(g.Rows, row)
 					y += px(24) + px(6)
 				case FieldBool:
-					g.Rows = append(g.Rows, FormRow{Key: f.Key, Ctrl: Rect{x, y, colW, px(formRowHeight) - px(4)}})
-					y += px(formRowHeight) - px(2)
+					g.Rows = append(g.Rows, FormRow{Key: f.Key, Ctrl: Rect{x, y, width, px(formBoolHeight)}})
+					y += px(formBoolHeight) + px(2)
 				default:
 					lw := px(formLabelWidth)
-					cw := colW - lw - px(6)
+					cw := width - lw - px(6)
 					if f.Kind == FieldNumber {
 						// A number field is narrow; its label, often long
 						// ("Never delete younger than (days)"), gets the rest.
 						cw = px(80)
-						lw = colW - cw - px(6)
+						lw = width - cw - px(6)
 					}
 					g.Rows = append(g.Rows, FormRow{Key: f.Key, Label: Rect{x, y + px(4), lw, px(20)}, Ctrl: Rect{x + lw + px(6), y, cw, px(24)}})
 					y += px(formRowHeight)
@@ -271,6 +277,9 @@ func GeneralLayout(w, h, dpi int) []FormGroup {
 			}
 			y += gap
 			out[gi] = g
+		}
+		if col == 0 {
+			top = y
 		}
 	}
 	return out

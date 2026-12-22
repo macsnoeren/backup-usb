@@ -72,8 +72,8 @@ Never pass passwords as arguments: use --password-stdin or the console prompt.
 	"err.passwordArgument": {NL: "een wachtwoord mag nooit als argument worden meegegeven; gebruik --password-stdin of de vraag op de console", EN: "a password must never be passed as an argument; use --password-stdin or the console prompt"},
 	"version":              {NL: "usb-backup-cli versie %s (%s, %s/%s)", EN: "usb-backup-cli version %s (%s, %s/%s)"},
 	"license": {
-		EN: "Copyright (C) 2026 Maurice Snoeren\nLicense GPLv3+: GNU GPL version 3 or later <https://www.gnu.org/licenses/gpl-3.0.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.",
-		NL: "Copyright (C) 2026 Maurice Snoeren\nLicentie GPLv3+: GNU GPL versie 3 of later <https://www.gnu.org/licenses/gpl-3.0.html>.\nDit is vrije software: je mag het aanpassen en verder verspreiden.\nEr is GEEN GARANTIE, voor zover de wet dat toestaat.",
+		EN: "Copyright (C) 2026 Maurice Snoeren\nLicense GPLv3+: GNU GPL version 3 or later <https://www.gnu.org/licenses/gpl-3.0.html>.\nThis is free software: you are free to change and redistribute it.\nUse it at your own risk: there is no warranty, and the author is not liable for lost data or other damage. Test a restore now and then, and keep the break-glass key safe.",
+		NL: "Copyright (C) 2026 Maurice Snoeren\nLicentie GPLv3+: GNU GPL versie 3 of later <https://www.gnu.org/licenses/gpl-3.0.html>.\nDit is vrije software: je mag het aanpassen en verder verspreiden.\nGebruik is op eigen risico: er is geen garantie en de auteur is niet aansprakelijk voor verloren gegevens of andere schade. Test af en toe een herstel en bewaar de break-glass-sleutel veilig.",
 	},
 }
 

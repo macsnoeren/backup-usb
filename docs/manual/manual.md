@@ -317,3 +317,16 @@ On the command line: `usb-backup-cli update check` tells whether there is
 a newer version, `update download` fetches and checks the setup (Windows),
 and `update verify SHA256SUMS SHA256SUMS.ed25519 v1.2.3` checks a download
 by hand, including that the signature is for that release.
+
+## 12. License and liability
+
+USB Backup is free software under the GNU General Public License, version 3
+or later; the source code is at <https://github.com/macsnoeren/backup-usb>.
+Third-party software is listed in `THIRD-PARTY-NOTICES.txt` next to the
+program.
+
+You use it at your own risk: there is no warranty, and the author is not
+liable for lost data or other damage. A backup is only worth something when
+it can be restored, so test a restore now and then (section 6), keep the
+break-glass key in a safe place (section 7), and keep the disks away from
+the computer.

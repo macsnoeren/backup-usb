@@ -12,6 +12,26 @@ without a section here and uses the section as the release notes.
 
 ## Unreleased
 
+### Changed
+
+- The General settings page shows the source folders over the full width,
+  with the other groups in two columns under them; `waitSeconds` and
+  `requireHardwareSerial` moved to Advanced. The license notice in About and
+  `--version` says that use is at your own risk; the manual has a section
+  on license and liability.
+
+### Fixed
+
+- The window's process did not end after Exit (since the new look), and the
+  screenshot job of the CI hung on it.
+- Clipped texts in the window: the headline of the status card, the title
+  of the setup wizard, labels and check boxes of the General form, the
+  buttons of Browse and restore, the check box of Updates; check boxes were
+  unreadable in the dark theme; the Updates page always showed its check
+  box off, so Save could switch the daily check off unasked.
+- The password dialog and the settings window give the focus to the first
+  field at once.
+
 ## 1.0.0
 
 ### Added

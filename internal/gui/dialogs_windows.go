@@ -43,6 +43,16 @@ func newModalThemed(parent ui.Parent, title string, w, h int) (*ui.Modal, *theme
 	m := ui.NewModal(parent, opts)
 	th := attachTheme(m)
 	attachToast(m, th)
+	// windigo hands the focus to the first child, which is the toast strip
+	// since attachToast; move it on to the first tab stop (the password
+	// field of a login, the navigation of the settings), so typing can
+	// start at once.
+	m.On().Wm(co.WM_SETFOCUS, func(ui.Wm) uintptr {
+		if first, err := m.Hwnd().GetNextDlgTabItem(win.HWND(0), false); err == nil && first != 0 {
+			_, _ = first.SetFocus()
+		}
+		return 0
+	})
 	if modalHook != nil {
 		modalHook(m, title)
 	}
@@ -120,8 +130,12 @@ func comboAt(p ui.Parent, rc Rect, items ...string) *ui.ComboBox {
 	return ui.NewComboBox(p, ui.OptsComboBox().Position(rc.X, rc.Y).Width(rc.W).CtrlStyle(co.CBS_DROPDOWNLIST).Texts(items...).Select(0))
 }
 
-func checkBoxAt(p ui.Parent, text string, rc Rect) *ui.CheckBox {
-	return ui.NewCheckBox(p, ui.OptsCheckBox().Text(text).Position(rc.X, rc.Y).Size(rc.W, rc.H))
+func checkBoxAt(p ui.Parent, text string, rc Rect, style ...co.BS) *ui.CheckBox {
+	o := ui.OptsCheckBox().Text(text).Position(rc.X, rc.Y).Size(rc.W, rc.H)
+	for _, s := range style {
+		o = o.CtrlStyle(co.BS_AUTOCHECKBOX | s)
+	}
+	return ui.NewCheckBox(p, o)
 }
 
 func listViewAt(p ui.Parent, rc Rect, cols ...string) *ui.ListView {

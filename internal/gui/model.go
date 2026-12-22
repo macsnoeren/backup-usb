@@ -427,6 +427,7 @@ func (m *Model) failure(e Event) View {
 		v.Headline = m.P.T("gui.periodDone", argString(e.Args, 0), argString(e.Args, 1), argString(e.Args, 2))
 	case "err.noDisksRegistered":
 		v.State, v.Color, v.Headline = StateNoDisk, Neutral, m.P.T("gui.noDisksRegistered")
+		v.Detail = m.P.T("gui.noDisksDetail")
 	case "err.wrongDisk":
 		v.State, v.Color = StateWrongDisk, Orange
 		v.Headline = m.P.T("gui.wrongDisk", argString(e.Args, 1), argString(e.Args, 2))

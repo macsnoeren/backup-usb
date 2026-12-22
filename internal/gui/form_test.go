@@ -205,8 +205,13 @@ func TestGeneralLayout(t *testing.T) {
 				}
 			}
 		}
-		if groups[3].Head.X <= groups[0].Head.Right() {
-			t.Errorf("dpi %d: two columns expected", dpi)
+		// The sources take the full width; the other groups stand in two
+		// columns under them.
+		if groups[0].Head.W != w || groups[1].Head.Y < groups[0].Exclusions.Bottom() {
+			t.Errorf("dpi %d: sources not over the full width at the top", dpi)
+		}
+		if groups[3].Head.X <= groups[1].Head.Right() || groups[3].Head.Y != groups[1].Head.Y {
+			t.Errorf("dpi %d: two columns expected under the sources", dpi)
 		}
 	}
 }

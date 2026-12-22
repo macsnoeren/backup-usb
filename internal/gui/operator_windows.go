@@ -249,7 +249,8 @@ func (o *operator) general(pg *settingsPage) {
 				pickCopy = buttonAt(m, o.t("gui.copyPick"), g.Pick)
 				copyOff = buttonAt(m, o.t("gui.copyOff"), g.Off)
 			case FieldBool:
-				c.check = checkBoxAt(m, o.t(f.Label), row.Ctrl)
+				// Two lines when the text is long (Dutch): the box stays at the top.
+				c.check = checkBoxAt(m, o.t(f.Label), row.Ctrl, co.BS_MULTILINE|co.BS_TOP)
 			case FieldChoice:
 				c.label = staticAt(m, o.t(f.Label), row.Label)
 				var texts []string
@@ -527,8 +528,8 @@ func (o *operator) disks(pg *settingsPage) {
 	m := pg.ctl
 	regList := listView(m, 10, 10, 620, 120, o.t("gui.name"), o.t("gui.lastBackup"), o.t("gui.connected"))
 	forget := button(m, o.t("gui.forget"), 10, 138, 120)
-	label(m, o.t("gui.disksInTurn"), 140, 135, 490, 36)
-	conList := listView(m, 10, 175, 620, 120, o.t("gui.path"), o.t("gui.col.label"), o.t("gui.col.state"))
+	label(m, o.t("gui.disksInTurn"), 140, 135, 490, 40)
+	conList := listView(m, 10, 180, 620, 120, o.t("gui.path"), o.t("gui.col.label"), o.t("gui.col.state"))
 	label(m, o.t("gui.name"), 10, 305, 60, 20)
 	name := edit(m, "", 70, 302, 140, false)
 	register := button(m, o.t("gui.register"), 220, 300, 120)
@@ -939,7 +940,7 @@ func (o *operator) logAndLanguage(pg *settingsPage) {
 func (o *operator) updates(pg *settingsPage) {
 	m := pg.ctl
 	cfg := o.loadConfig()
-	check := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.update.check")).Position(ui.Dpi(20, 15)).Size(ui.Dpi(400, 20)))
+	check := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.update.check")).Position(ui.Dpi(20, 15)).Size(ui.Dpi(660, 20)))
 	// The controls exist from the page's WM_CREATE on; a SetCheck before
 	// that is lost, and Save would then switch the check off unasked.
 	m.On().WmCreate(func(ui.WmCreate) int {
