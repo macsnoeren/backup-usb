@@ -47,14 +47,15 @@ func TestUpdateVerify(t *testing.T) {
 	testutil.WriteFile(t, dir, "SHA256SUMS"+update.SigSuffix, string(sigFile))
 
 	// Without an embedded key nothing can be verified.
+	old := update.PublicKeys
+	t.Cleanup(func() { update.PublicKeys = old })
+	update.PublicKeys = nil
 	w := newWorld(t)
 	if code, _, errOut := w.run("update", "verify", sums, sig); code != ExitVerify || !strings.Contains(errOut, "no release key") {
 		t.Fatalf("no key: exit %d %s", code, errOut)
 	}
 
-	old := update.PublicKeys
 	update.PublicKeys = []string{hex.EncodeToString(pub)}
-	t.Cleanup(func() { update.PublicKeys = old })
 
 	out, _ := w.mustRun(0, "update", "verify", sums, sig)
 	if !strings.Contains(out, "valid for release v0.4.0") || !strings.Contains(out, "1 files") {

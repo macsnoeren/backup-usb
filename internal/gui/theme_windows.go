@@ -169,7 +169,10 @@ func attachTheme(w interface {
 		}
 		return 0
 	})
-	w.On().WmNcDestroy(t.freeAll)
+	// WM_DESTROY, not WM_NCDESTROY: windigo posts the quit message of a main
+	// window from its own WM_NCDESTROY handler, and a later handler for the
+	// same message replaces it; the process would then never end.
+	w.On().WmDestroy(t.freeAll)
 	return t
 }
 
