@@ -39,11 +39,8 @@ type settingsWindow struct {
 	nav   *ui.Control
 	rects []Rect // of the items, in the navigation's client area
 	pages map[Page]*settingsPage
-	// build makes the controls of a section on its page; open holds the
-	// sections that still live in a modal of their own, whose page shows
-	// a button that opens it.
+	// build makes the controls of a section on its page.
 	build map[Page]func(pg *settingsPage)
-	open  map[Page]func(parent ui.Parent)
 	sel   int // the selected item
 	hover int // the item under the mouse, or -1
 	focus bool
@@ -72,9 +69,8 @@ func newSettingsWindow(o *operator, start Page) *settingsWindow {
 	sw := &settingsWindow{o: o, wnd: m, th: th, items: NavItems(app.KeysState{}, runtime.GOOS), pages: map[Page]*settingsPage{}, hover: -1, pics: map[navSpec][]byte{}}
 	sw.build = map[Page]func(*settingsPage){
 		PageGeneral: o.general, PageDisks: o.disks, PageKeys: o.keys, PageRestore: o.restore,
-		PageUpdates: o.updates, PageLog: o.logAndLanguage,
+		PageUpdates: o.updates, PageLog: o.logAndLanguage, PageAbout: o.about,
 	}
-	sw.open = map[Page]func(ui.Parent){PageAbout: o.about}
 	for i, it := range sw.items {
 		if it.Page == start {
 			sw.sel = i
@@ -152,26 +148,8 @@ func (sw *settingsWindow) newPage(it NavItem, at Rect, visible bool) *settingsPa
 	pg := &settingsPage{ctl: ctl, th: attachTheme(ctl), win: sw.wnd}
 	if build, ok := sw.build[it.Page]; ok {
 		build(pg)
-	} else if open, ok := sw.open[it.Page]; ok {
-		sw.stubPage(pg, it, open)
 	}
 	return pg
-}
-
-// stubPage is the page of a section that still opens in its own window:
-// its name and a button that opens it.
-func (sw *settingsWindow) stubPage(pg *settingsPage, it NavItem, open func(ui.Parent)) {
-	o := sw.o
-	head := label(pg.ctl, o.t(it.Key), 0, 0, 500, 30)
-	pg.th.role(head, theme.Heading)
-	b := button(pg.ctl, o.t(it.Key)+"…", 0, 44, 260)
-	b.On().BnClicked(func() {
-		if o.session.Expired() {
-			closeModal(sw.wnd)
-			return
-		}
-		open(sw.wnd)
-	})
 }
 
 // navEvents wires the navigation: mouse, keyboard, focus and painting.

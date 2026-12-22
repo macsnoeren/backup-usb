@@ -34,6 +34,7 @@ import (
 
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/config"
+	"github.com/macsnoeren/backup-usb/internal/gui/theme"
 	"github.com/macsnoeren/backup-usb/internal/password"
 	"github.com/macsnoeren/backup-usb/internal/secmem"
 	"github.com/macsnoeren/backup-usb/internal/update"
@@ -189,9 +190,12 @@ func showOperatorLogin(mw *mainWindow) {
 	o.session.End() // a password change replaced the session
 }
 
-// about shows the version and the license notice (GPL-3.0-or-later).
-func (o *operator) about(parent ui.Parent) {
-	o.main.showAbout(parent)
+// about shows the version and the license notice (GPL-3.0-or-later) on
+// its page.
+func (o *operator) about(pg *settingsPage) {
+	head := label(pg.ctl, o.t("gui.tab.about"), 0, 0, 500, 30)
+	pg.th.role(head, theme.Heading)
+	label(pg.ctl, o.main.aboutText(), 0, 44, 700, 480)
 }
 
 // --- General and sources (T11.6) ---

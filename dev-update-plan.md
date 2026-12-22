@@ -459,7 +459,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   voor `okText`. *Test eerst:* tabeltest `Expire`, tekst per soort.
   *Klaar als:* bouwt; geen informatieve MessageBox meer in de instellingen.
 
-- [ ] **T17.10 Instellingen in één venster** Schil met navigatie links
+- [x] **T17.10 Instellingen in één venster** Schil met navigatie links
   (owner-drawn lijst) en een inhoudsvlak; per subtaak verhuist één sectie
   van modaal venster naar pagina (child `ui.Control`), met dezelfde
   CLI-aanroepen en zonder gedragswijziging; de modale code verdwijnt zodra de

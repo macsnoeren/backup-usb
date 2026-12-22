@@ -672,9 +672,14 @@ func newMainMenu(t func(string, ...any) string) win.HMENU {
 // showAbout shows version, settings folder, key state and license. It needs
 // no password.
 func (m *mainWindow) showAbout(parent ui.Parent) {
+	_, _ = parentHwnd(parent).MessageBox(m.aboutText(), m.p.T("gui.tab.about"), co.MB_ICONINFORMATION)
+}
+
+// aboutText is the version, the keys state and the license notice.
+func (m *mainWindow) aboutText() string {
 	a := AboutInfo{Version: Version, Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, Folder: config.Dir()}
 	a.Keys, a.KeysErr = m.cli.KeysState(context.Background())
-	_, _ = parentHwnd(parent).MessageBox(AboutText(m.p, a), m.p.T("gui.tab.about"), co.MB_ICONINFORMATION)
+	return AboutText(m.p, a)
 }
 
 func (m *mainWindow) busy() bool {
