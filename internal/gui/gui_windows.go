@@ -231,6 +231,7 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 		}
 	}
 	wnd := ui.NewMain(opts)
+	attachTheme(wnd)
 	m := &mainWindow{wnd: wnd, menu: menu, cli: cli, p: p, auto: o.Auto, settingsOnly: settingsOnly, opts: o, start: tray, model: NewModel(p.Lang, time.Now)}
 	m.gear = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.btn.settings")).Position(ui.Dpi(510, 8)).Width(ui.DpiX(36)))
 	m.help = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.btn.help")).Position(ui.Dpi(470, 8)).Width(ui.DpiX(36)))

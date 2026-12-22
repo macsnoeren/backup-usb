@@ -115,6 +115,7 @@ manual:
 screenshots:
 	GOOS=windows $(BUILD) -tags fakes -ldflags "-H windowsgui" -o dist/test/usb-backup-screens.exe ./cmd/usb-backup
 	USB_BACKUP_SCREENSHOTS="$(CURDIR)/dist/screenshots" dist/test/usb-backup-screens.exe
+	USB_BACKUP_SCREENSHOT_THEME=dark USB_BACKUP_SCREENSHOTS="$(CURDIR)/dist/screenshots" dist/test/usb-backup-screens.exe
 
 # The program icon (.ico, PNG and the Windows resource objects), drawn by
 # scripts/genicon. A test fails when the files do not match the drawing.

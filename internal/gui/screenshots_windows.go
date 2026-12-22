@@ -42,6 +42,7 @@ import (
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
 
+	"github.com/macsnoeren/backup-usb/internal/gui/theme"
 	"github.com/macsnoeren/backup-usb/internal/msg"
 	"github.com/macsnoeren/backup-usb/internal/secmem"
 	"github.com/macsnoeren/backup-usb/internal/update"
@@ -69,6 +70,7 @@ type shooter struct {
 	i       int
 	capture bool // the status screen of Screens[i] is drawn; save it next
 	name    string
+	suffix  string // "-dark" for the dark theme
 	failed  error
 }
 
@@ -86,9 +88,20 @@ func runScreenshots(dir string) int {
 		hideWindow(cmd)
 		cmd.Env = append(os.Environ(), "USB_BACKUP_SCREENSHOT_CLI=1")
 	}}
+	// USB_BACKUP_SCREENSHOT_THEME=dark makes the dark pictures, named
+	// <name>-dark.png; they are not part of the manual.
+	suffix := ""
+	if os.Getenv("USB_BACKUP_SCREENSHOT_THEME") == "dark" {
+		dark := theme.Dark()
+		forcedPalette = &dark
+		suffix = "-dark"
+	} else {
+		light := theme.Light()
+		forcedPalette = &light
+	}
 	m := newMainWindowControls(cli, msg.Printer{Lang: msg.EN}, Options{}, TraySettings{}, false)
 	m.screenshots = true
-	s := &shooter{dir: dir, m: m}
+	s := &shooter{dir: dir, m: m, suffix: suffix}
 	modalHook = s.modal
 	m.wnd.On().WmCreate(func(_ ui.WmCreate) int {
 		setWindowIcon(uintptr(m.wnd.Hwnd()))
@@ -202,7 +215,7 @@ func (s *shooter) save(h win.HWND, name string) {
 	img, err := capture(h)
 	if err == nil {
 		var f *os.File
-		f, err = os.Create(filepath.Join(s.dir, name+".png"))
+		f, err = os.Create(filepath.Join(s.dir, name+s.suffix+".png"))
 		if err == nil {
 			err = errors.Join(png.Encode(f, img), f.Close())
 		}

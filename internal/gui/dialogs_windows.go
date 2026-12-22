@@ -35,6 +35,7 @@ func newModal(parent ui.Parent, title string, w, h int) *ui.Modal {
 		opts.ExStyle(co.WS_EX_LEFT | co.WS_EX_DLGMODALFRAME | co.WS_EX_APPWINDOW)
 	}
 	m := ui.NewModal(parent, opts)
+	attachTheme(m)
 	if modalHook != nil {
 		modalHook(m, title)
 	}

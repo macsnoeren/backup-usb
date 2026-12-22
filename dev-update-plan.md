@@ -398,7 +398,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   contrast gebruikt alleen systeemkleuren. *Klaar als:* 100% dekking van het
   pakket; nog niets in het venster gebruikt het.
 
-- [ ] **T17.3 Licht, donker en vensterrand** `theme_windows.go`: lezen van
+- [x] **T17.3 Licht, donker en vensterrand** `theme_windows.go`: lezen van
   `AppsUseLightTheme` (register), accentkleur (`DwmGetColorizationColor`),
   hoog contrast (`SystemParametersInfo`); `DWMWA_USE_IMMERSIVE_DARK_MODE`,
   `DWMWA_WINDOW_CORNER_PREFERENCE` rond, optioneel Mica achter een constante;
