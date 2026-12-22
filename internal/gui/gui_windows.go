@@ -55,10 +55,6 @@ const (
 	timerTray      = 4
 	timerUpdate    = 5
 	deviceSettleMs = 2500
-	// windowHeight is the height of the status screen; bannerHeight is
-	// added while the update banner is shown.
-	windowHeight = 300
-	bannerHeight = 56
 
 	// Menu commands; windigo numbers its controls down from 0xDFFF.
 	cmdSettings = 101
@@ -219,41 +215,105 @@ func newMainWindow(cli CLI, p msg.Printer, o Options, tray TraySettings, hidden 
 // the events that start backups.
 func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings, hidden bool) *mainWindow {
 	settingsOnly := o.Settings
-	opts := ui.OptsMain().Title(p.T("gui.title")).Size(ui.Dpi(560, windowHeight)).Center(true)
+	opts := ui.OptsMain().Title(p.T("gui.title")).Size(ui.Dpi(statusWidth, statusHeight)).Center(true)
 	var menu win.HMENU
 	if settingsOnly {
 		opts.ClassName(className + "Settings").Style(co.WS_CAPTION | co.WS_SYSMENU).CmdShow(co.SW_HIDE)
 	} else {
 		menu = newMainMenu(p.T)
+		// windigo's own style plus a sizing frame and a maximize box; the
+		// layout follows the size (StatusLayout).
+		style := co.WS_CAPTION | co.WS_SYSMENU | co.WS_CLIPCHILDREN | co.WS_BORDER | co.WS_MINIMIZEBOX | co.WS_MAXIMIZEBOX | co.WS_THICKFRAME
 		opts.ClassName(className).Menu(menu)
 		if hidden {
-			// windigo's own style without WS_VISIBLE, which would show the
-			// window before it is hidden.
-			opts.CmdShow(co.SW_HIDE).Style(co.WS_CAPTION | co.WS_SYSMENU | co.WS_CLIPCHILDREN | co.WS_BORDER | co.WS_MINIMIZEBOX)
+			// Without WS_VISIBLE, which would show the window before it is
+			// hidden.
+			opts.CmdShow(co.SW_HIDE)
+		} else {
+			style |= co.WS_VISIBLE
 		}
+		opts.Style(style)
 	}
 	wnd := ui.NewMain(opts)
 	th := attachTheme(wnd)
 	m := &mainWindow{wnd: wnd, theme: th, menu: menu, cli: cli, p: p, auto: o.Auto, settingsOnly: settingsOnly, opts: o, start: tray, model: NewModel(p.Lang, time.Now)}
-	m.gear = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.btn.settings")).Position(ui.Dpi(510, 8)).Width(ui.DpiX(36)))
-	m.help = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.btn.help")).Position(ui.Dpi(470, 8)).Width(ui.DpiX(36)))
+	// The places come from StatusLayout at the first WM_SIZE; the sizes
+	// here only keep the controls visible until then.
+	r := StatusLayout(ui.DpiX(statusWidth), ui.DpiY(statusHeight), 96, true)
+	button := func(key string, rc Rect) *ui.Button {
+		return ui.NewButton(wnd, ui.OptsButton().Text(p.T(key)).Position(rc.X, rc.Y).Width(rc.W).Height(rc.H))
+	}
+	static := func(text string, rc Rect, style co.SS) *ui.Static {
+		return ui.NewStatic(wnd, ui.OptsStatic().Text(text).Position(rc.X, rc.Y).Size(rc.W, rc.H).CtrlStyle(style))
+	}
+	m.gear = button("gui.btn.settings", r.Gear)
+	m.help = button("gui.btn.help", r.Help)
 	m.help.On().BnClicked(func() { openManual(m.wnd, p) })
-	m.head = ui.NewStatic(wnd, ui.OptsStatic().Text(p.T("gui.checking")).Position(ui.Dpi(20, 40)).Size(ui.Dpi(520, 50)).CtrlStyle(co.SS_CENTER))
-	m.detail = ui.NewStatic(wnd, ui.OptsStatic().Text("").Position(ui.Dpi(20, 95)).Size(ui.Dpi(520, 40)).CtrlStyle(co.SS_CENTER))
-	m.progress = ui.NewProgressBar(wnd, ui.OptsProgressBar().Position(ui.Dpi(60, 140)).Size(ui.Dpi(440, 18)).Range(0, 100))
-	m.action = ui.NewButton(wnd, ui.OptsButton().Text("").Position(ui.Dpi(190, 170)).Width(ui.DpiX(180)))
-	m.footer = ui.NewStatic(wnd, ui.OptsStatic().Text("").Position(ui.Dpi(20, 210)).Size(ui.Dpi(520, 60)))
-	// The banner lives below the footer and is hidden until there is an
-	// update; the window grows by bannerHeight when it shows.
-	m.banner = ui.NewStatic(wnd, ui.OptsStatic().Text("").Position(ui.Dpi(20, windowHeight-28)).Size(ui.Dpi(520, 20)).CtrlStyle(co.SS_LEFT))
-	m.bInstall = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.update.install")).Position(ui.Dpi(20, windowHeight-4)).Width(ui.DpiX(100)))
-	m.bLater = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.update.later")).Position(ui.Dpi(130, windowHeight-4)).Width(ui.DpiX(80)))
-	m.bSkip = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.update.skip")).Position(ui.Dpi(220, windowHeight-4)).Width(ui.DpiX(150)))
-	m.bNew = ui.NewButton(wnd, ui.OptsButton().Text(p.T("gui.update.whatsNew")).Position(ui.Dpi(380, windowHeight-4)).Width(ui.DpiX(130)))
+	m.head = static(p.T("gui.checking"), r.Head, co.SS_CENTER)
+	m.detail = static("", r.Detail, co.SS_CENTER)
+	m.progress = ui.NewProgressBar(wnd, ui.OptsProgressBar().Position(r.Progress.X, r.Progress.Y).Size(r.Progress.W, r.Progress.H).Range(0, 100))
+	m.action = button("", r.Action)
+	m.footer = static("", r.Footer, co.SS_LEFT)
+	// The banner is hidden until there is an update; the window grows by
+	// bannerHeight when it shows.
+	m.banner = static("", r.Banner, co.SS_LEFT)
+	m.bInstall = button("gui.update.install", r.BInstall)
+	m.bLater = button("gui.update.later", r.BLater)
+	m.bSkip = button("gui.update.skip", r.BSkip)
+	m.bNew = button("gui.update.whatsNew", r.BNew)
+	th.onDPI = func(_ int, suggested *win.RECT) {
+		_ = wnd.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: suggested.Left, Y: suggested.Top}, win.SIZE{Cx: suggested.Right - suggested.Left, Cy: suggested.Bottom - suggested.Top}, co.SWP_NOZORDER|co.SWP_NOACTIVATE)
+	}
+	wnd.On().WmSize(func(p ui.WmSize) {
+		if p.Request() != co.SIZE_REQ_MINIMIZED {
+			m.layout(p.ClientAreaSize())
+		}
+	})
+	wnd.On().WmGetMinMaxInfo(func(p ui.WmGetMinMaxInfo) {
+		h := wnd.Hwnd()
+		w, hh := MinStatusSize(h.GetDpiForWindow(), m.bannerShown)
+		// Add the frame: the window rectangle minus the client rectangle.
+		if wr, err := h.GetWindowRect(); err == nil {
+			if cr, err := h.GetClientRect(); err == nil {
+				w += int(wr.Right - wr.Left - cr.Right + cr.Left)
+				hh += int(wr.Bottom - wr.Top - cr.Bottom + cr.Top)
+			}
+		}
+		p.Info().PtMinTrackSize = win.POINT{X: int32(w), Y: int32(hh)} //nolint:gosec // pixel counts
+	})
 	th.role(m.head, theme.Heading)
 	th.role(m.footer, theme.Caption)
 	th.role(m.banner, theme.Caption)
 	return m
+}
+
+// layout places every control for the client size, from StatusLayout.
+func (m *mainWindow) layout(size win.SIZE) {
+	h := m.wnd.Hwnd()
+	r := StatusLayout(int(size.Cx), int(size.Cy), h.GetDpiForWindow(), m.bannerShown)
+	places := []struct {
+		ctl interface{ Hwnd() win.HWND }
+		rc  Rect
+	}{
+		{m.help, r.Help}, {m.gear, r.Gear}, {m.head, r.Head}, {m.detail, r.Detail}, {m.progress, r.Progress},
+		{m.action, r.Action}, {m.footer, r.Footer}, {m.banner, r.Banner}, {m.bInstall, r.BInstall},
+		{m.bLater, r.BLater}, {m.bSkip, r.BSkip}, {m.bNew, r.BNew},
+	}
+	dwp, err := win.BeginDeferWindowPos(len(places))
+	if err != nil {
+		return
+	}
+	for _, pl := range places {
+		if pl.ctl.Hwnd() == 0 {
+			continue
+		}
+		dwp, err = dwp.DeferWindowPos(pl.ctl.Hwnd(), win.HWND(0), win.POINT{X: int32(pl.rc.X), Y: int32(pl.rc.Y)}, win.SIZE{Cx: int32(pl.rc.W), Cy: int32(pl.rc.H)}, co.SWP_NOZORDER|co.SWP_NOACTIVATE) //nolint:gosec // pixel counts
+		if err != nil {
+			return
+		}
+	}
+	_ = dwp.EndDeferWindowPos()
+	_ = h.InvalidateRect(nil, true) // centred texts move
 }
 
 // bannerControls are the controls of the update banner.
@@ -269,12 +329,14 @@ func (m *mainWindow) showBanner(show bool) {
 	m.bannerShown = show
 	h := m.wnd.Hwnd()
 	rc, err := h.GetWindowRect()
-	if err == nil {
-		d := ui.DpiY(bannerHeight)
+	if err == nil && !h.IsZoomed() {
+		d := theme.Px(bannerHeight, h.GetDpiForWindow())
 		if !show {
 			d = -d
 		}
 		_ = h.SetWindowPos(win.HWND(0), win.POINT{}, win.SIZE{Cx: rc.Right - rc.Left, Cy: rc.Bottom - rc.Top + int32(d)}, co.SWP_NOMOVE|co.SWP_NOZORDER|co.SWP_NOACTIVATE) //nolint:gosec // small pixel counts
+	} else if cr, err := h.GetClientRect(); err == nil {
+		m.layout(win.SIZE{Cx: cr.Right, Cy: cr.Bottom}) // maximized: same size, new layout
 	}
 	cmd := co.SW_HIDE
 	if show {

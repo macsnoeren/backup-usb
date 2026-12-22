@@ -417,7 +417,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   (tabeltest op 96/144/192 DPI). *Klaar als:* bouwt; schermafbeeldingen tonen
   de nieuwe typografie.
 
-- [ ] **T17.5 Lay-out als functie, schaalbaar venster** `layout.go`:
+- [x] **T17.5 Lay-out als functie, schaalbaar venster** `layout.go`:
   `StatusLayout(w, h, dpi) Rects` met minimummaat; venster krijgt
   `WS_THICKFRAME` en `WS_MAXIMIZEBOX`, `WM_GETMINMAXINFO`, `WM_SIZE` zet de
   controls met `DeferWindowPos`, `WM_DPICHANGED` neemt de voorgestelde rect

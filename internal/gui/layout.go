@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Maurice Snoeren
+//
+// This file is part of USB Backup.
+//
+// USB Backup is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// USB Backup is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// USB Backup. If not, see <https://www.gnu.org/licenses/>.
+
+package gui
+
+import "github.com/macsnoeren/backup-usb/internal/gui/theme"
+
+// Rect is a control's place in the client area, in pixels.
+type Rect struct{ X, Y, W, H int }
+
+// Right and Bottom are the edges just outside the rectangle.
+func (r Rect) Right() int  { return r.X + r.W }
+func (r Rect) Bottom() int { return r.Y + r.H }
+
+// Overlaps reports whether two rectangles share a pixel.
+func (r Rect) Overlaps(o Rect) bool {
+	return r.X < o.Right() && o.X < r.Right() && r.Y < o.Bottom() && o.Y < r.Bottom()
+}
+
+// StatusRects places every control of the status screen.
+type StatusRects struct {
+	Help, Gear                    Rect // top right
+	Head, Detail                  Rect // the sentence and the line under it
+	Progress, Action              Rect // centred
+	Footer                        Rect // takes the room that is left
+	Banner                        Rect // the update strip: text ...
+	BInstall, BLater, BSkip, BNew Rect // ... and its buttons
+}
+
+// Design sizes of the status screen at 96 DPI.
+const (
+	statusWidth  = 560 // the smallest client width
+	statusHeight = 300 // the smallest client height without the banner
+	bannerHeight = 56  // the update strip at the bottom
+	statusMargin = 20
+)
+
+// MinStatusSize is the smallest client area at dpi, with or without the
+// banner.
+func MinStatusSize(dpi int, banner bool) (w, h int) {
+	w, h = theme.Px(statusWidth, dpi), theme.Px(statusHeight, dpi)
+	if banner {
+		h += theme.Px(bannerHeight, dpi)
+	}
+	return w, h
+}
+
+// StatusLayout lays the status screen out in a client area of w by h
+// pixels at dpi. Smaller than MinStatusSize it lays out as if the window
+// had the minimum size (Windows keeps it from getting smaller). Extra
+// width goes to the texts, extra height to the footer; the banner, when
+// shown, takes the bottom strip.
+func StatusLayout(w, h, dpi int, banner bool) StatusRects {
+	minW, minH := MinStatusSize(dpi, banner)
+	w, h = max(w, minW), max(h, minH)
+	px := func(v int) int { return theme.Px(v, dpi) }
+	m, grid := px(statusMargin), px(theme.Default.Grid)
+	var r StatusRects
+
+	btn := px(24)
+	r.Gear = Rect{w - m - px(36), grid, px(36), btn}
+	r.Help = Rect{r.Gear.X - px(4) - px(36), grid, px(36), btn}
+	r.Head = Rect{m, px(40), w - 2*m, px(50)}
+	r.Detail = Rect{m, px(95), w - 2*m, px(40)}
+	pw := min(px(440), w-2*px(60))
+	r.Progress = Rect{(w - pw) / 2, px(140), pw, px(18)}
+	r.Action = Rect{(w - px(180)) / 2, px(170), px(180), btn}
+
+	bottom := h
+	if banner {
+		bottom = h - px(bannerHeight)
+		r.Banner = Rect{m, bottom + px(4), w - 2*m, px(20)}
+		y := bottom + px(28)
+		x := m
+		for _, b := range []struct {
+			rect *Rect
+			w    int
+		}{{&r.BInstall, 100}, {&r.BLater, 80}, {&r.BSkip, 150}, {&r.BNew, 130}} {
+			*b.rect = Rect{x, y, px(b.w), btn}
+			x += px(b.w) + grid
+		}
+	}
+	r.Footer = Rect{m, px(210), w - 2*m, bottom - px(210) - m}
+	return r
+}
+
+// visible lists the rectangles that are on screen, for tests and for the
+// window: the banner ones only when the banner shows.
+func (r StatusRects) visible(banner bool) []Rect {
+	out := []Rect{r.Help, r.Gear, r.Head, r.Detail, r.Progress, r.Action, r.Footer}
+	if banner {
+		out = append(out, r.Banner, r.BInstall, r.BLater, r.BSkip, r.BNew)
+	}
+	return out
+}
