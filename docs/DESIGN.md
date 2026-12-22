@@ -359,6 +359,24 @@ Bereikbaar via een tandwiel rechtsboven, alleen voor de operator en beveiligd me
 
 Alles wat hier kan, kan ook met de CLI; het scherm roept dezelfde interne functies aan.
 
+### Vormgeving (fase 17)
+
+Het venster volgt Windows 11 zonder nieuwe bibliotheek of HTML-laag; alles blijft windigo en Win32.
+
+- **Eén instellingenvenster:** navigatie links (Algemeen, Schijven, Sleutels, Bladeren en herstellen, Updates, Logboek en taal, Over en Help) en een pagina rechts. Alleen vragen die een antwoord nodig hebben (wachtwoord, mapkiezer, bevestiging, fout) zijn nog een modaal venster. De time-out van 5 minuten sluit het hele venster.
+- **Thema:** licht of donker volgens Windows (`AppsUseLightTheme`), de accentkleur van Windows, donkere titelbalk en ronde hoeken via DWM (Windows 11; Windows 10 negeert die attributen). In hoog contrast tekent het programma niets zelf en gebruikt het alleen systeemkleuren en standaardknoppen. Een themawissel (`WM_SETTINGCHANGE`, `WM_THEMECHANGED`) tekent het venster opnieuw.
+- **Typografie en afstand:** Segoe UI Variable, terugval Segoe UI; typeschaal kop 20 pt, tekst 10,5 pt, bijschrift 9 pt; raster 8 px, hoekstraal 8 px; alles geschaald naar de DPI van het systeem (en naar die van het scherm zodra per-monitor-DPI kan, zie Techniek).
+- **Statuskaart:** per toestand een getekend pictogram (USB-stekker, vinkje, waarschuwing, kruis, klok, draaiende indicator), kop en toelichting ernaast en een accentbalk in de kleur van de toestand; een dunne voortgangsbalk in de accentkleur; onderaan per schijf een kaartje met laatste back-up, vrije ruimte met balkje en gezondheid, plus een kaartje voor de kopie. De tekstregel uit het model blijft bestaan voor het pictogram bij de klok.
+- **Knoppen:** primaire knop in de accentkleur, secundaire knop omlijnd, met hover-, druk-, focus- en uitgeschakelde toestand; tandwiel en ? als pictogramknoppen. Enter en Escape werken als voorheen.
+- **Meldingen:** korte bevestigingen ("Opgeslagen en ondertekend", "Geen update") verschijnen 4 seconden als strook onderin het venster; fouten en vragen blijven een dialoog. De updatestrook staat op dezelfde plek.
+- **Formulieren:** Algemeen is een formulier per groep uit de instellingentabel (Bronnen, Schema, Bewaren, Schijven, Kopie, Meldingen) met passende controls; de ruwe sleutel/waarde-lijst blijft als Geavanceerd. Elke wijziging gaat nog steeds via `config set`; een validatiefout markeert het veld.
+- **Bladeren en herstellen:** mappenboom links, bestandenlijst met vinkjes en een broodkruimelpad; een zoekveld filtert de geladen lijst.
+- **Eerste installatie:** dezelfde stappen als nu (wachtwoord, break-glass-sleutel, bronmap, schijf, klaar) als wizard met voortgang bovenaan en Terug/Volgende; de bevestiging van de break-glass-sleutel kan niet worden overgeslagen en Terug komt er niet voorbij.
+- **Schaalbaar:** het venster is te vergroten en te maximaliseren, met een minimummaat. De lay-out is een pure functie van breedte, hoogte en DPI, zodat tests hem kunnen controleren.
+- **Toegankelijk:** tabvolgorde, zichtbare focus, toetsenbord voor de navigatie en een toegankelijke naam (venstertekst) op elke eigen control.
+
+Bewust niet: WebView2 of een andere HTML-laag, een eigen titelbalk, animaties behalve de draaiende indicator, een andere GUI-bibliotheek. Eigen controls tonen nooit een geheim; wachtwoordvelden blijven de standaardcontrol van Windows.
+
 ### Rollen
 
 | Rol | Wie | Kan | Heeft nodig |
@@ -375,6 +393,8 @@ Voor back-ups is geen geheim nodig, omdat versleutelen alleen de publieke sleute
 - **Een instantie:** opent iemand het programma terwijl een back-up loopt, dan komt het bestaande venster naar voren.
 - **Inpluggen detecteren:** het venster luistert naar `WM_DEVICECHANGE`, zodat het meteen reageert zonder steeds te zoeken.
 - **Achtergrond:** de back-up draait in een aparte goroutine, die voortgang naar het venster stuurt. Het venster blijft daardoor bruikbaar.
+- **Manifest:** het icoonbestand (`.syso`) bevat ook het toepassingsmanifest: common controls 6.0 (themed controls), Windows 10 en 11 als ondersteunde versies en `longPathAware`. De CLI krijgt hetzelfde manifest. Het manifest zet geen DPI-bewustzijn: windigo zet bij de start zelf systeem-DPI-bewustzijn en stopt met een panic als die aanroep mislukt, wat Windows doet zodra het manifest het bewustzijn al heeft gezet. Per-monitor-DPI (`PerMonitorV2`) staat daarom onder "Open punten" in `docs/tasks.md`; tot die tijd schaalt Windows het venster op een tweede scherm zelf.
+- **Tekenen:** eigen controls (statuskaart, knoppen, voortgangsbalk, kaartjes, navigatie) zijn child windows met dubbel gebufferde `WM_PAINT`; pictogrammen worden met de tekenprimitieven van het programma-icoon (`internal/draw`) op 4× getekend en verkleind. Kleuren, maten en lettertypen komen uit het pure pakket `internal/gui/theme`, dat op Linux te testen is.
 
 ## Bladeren en herstellen
 

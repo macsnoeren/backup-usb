@@ -370,12 +370,12 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
 
 ### Fase 17 – Modernere GUI (Windows)
 
-- [ ] **T17.0 Ontwerpnotitie GUI** `docs/DESIGN.md` "Grafische interface" en
+- [x] **T17.0 Ontwerpnotitie GUI** `docs/DESIGN.md` "Grafische interface" en
   "Techniek": de richtlijnen uit §3 (één instellingenvenster, thema, typografie,
   statuskaart, knoppen, meldingen, schaalbaar) en wat bewust niet komt.
   `docs/tasks.md`: fase 17. *Klaar als:* alleen documentatie.
 
-- [ ] **T17.1 Manifest in de `.syso`** `scripts/genicon` schrijft naast het
+- [x] **T17.1 Manifest in de `.syso`** `scripts/genicon` schrijft naast het
   icoon een `RT_MANIFEST` (id 1): `dpiAwareness` PerMonitorV2, common
   controls 6.0, `supportedOS` Windows 10/11, `longPathAware`. De CLI krijgt
   hetzelfde manifest (long paths; DPI is daar onschadelijk). De
@@ -384,6 +384,10 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   de manifestresource en parseert de XML (`encoding/xml`); `make icon` levert
   byte-gelijke bestanden (bestaande test). *Klaar als:* bouwt voor Windows
   amd64 en arm64; handmatige test: keuzelijsten en themed controls.
+  *Uitkomst (2026-12-22):* gebouwd zonder DPI-element: windigo zet zelf
+  systeem-DPI en zou met een panic stoppen als die aanroep door het manifest
+  mislukt; niet te testen op Linux. Zie "Open punten" in `docs/tasks.md`
+  (vraag aan de eigenaar om een proefbuild op Windows).
 
 - [ ] **T17.2 Themapakket (pure Go)** `internal/gui/theme`: `Palette`
   (achtergrond, kaart, tekst, secundaire tekst, accent, succes, waarschuwing,
