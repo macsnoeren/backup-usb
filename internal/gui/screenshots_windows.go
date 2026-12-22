@@ -170,7 +170,7 @@ func (s *shooter) tick() {
 	case "keys":
 		o.settingsAt(PageKeys)
 	case "restore":
-		o.restore(s.m.wnd)
+		o.settingsAt(PageRestore)
 	case "updates":
 		o.updates(s.m.wnd)
 	default:

@@ -567,19 +567,19 @@ func (o *operator) keys(pg *settingsPage) {
 
 // --- Browse and restore (T11.10) ---
 
-func (o *operator) restore(parent ui.Parent) {
-	m := newModal(parent, o.t("gui.tab.restore"), 860, 505)
+func (o *operator) restore(pg *settingsPage) {
+	m := pg.ctl
+	// The page is 720 wide: the lists share it 260/430.
 	source := combo(m, 10, 10, 260, 0, o.t("gui.sourceDisk"), o.t("gui.sourceCopy"))
-	o.watchTimeout(m, source)
 	periods := listView(m, 10, 40, 260, 380, o.t("gui.periods"), o.t("gui.tag"), "disk")
-	note := label(m, "", 10, 470, 840, 30)
-	search := edit(m, "", 280, 10, 380, false)
-	find := button(m, o.t("gui.search"), 670, 8, 90)
-	up := button(m, o.t("gui.up"), 770, 8, 80)
-	files := listView(m, 280, 40, 570, 380, o.t("gui.files"), o.t("gui.size"), o.t("gui.modified"))
-	toOrig := button(m, o.t("gui.restoreOriginal"), 280, 430, 230)
-	toDir := button(m, o.t("gui.restoreTo"), 520, 430, 110)
-	toDesktop := button(m, o.t("gui.restoreDesktop"), 640, 430, 210)
+	note := label(m, "", 10, 470, 700, 30)
+	search := edit(m, "", 280, 10, 250, false)
+	find := button(m, o.t("gui.search"), 540, 8, 80)
+	up := button(m, o.t("gui.up"), 630, 8, 80)
+	files := listView(m, 280, 40, 430, 380, o.t("gui.files"), o.t("gui.size"), o.t("gui.modified"))
+	toOrig := button(m, o.t("gui.restoreOriginal"), 280, 430, 180)
+	toDir := button(m, o.t("gui.restoreTo"), 470, 430, 100)
+	toDesktop := button(m, o.t("gui.restoreDesktop"), 580, 430, 130)
 	bg := button(m, o.t("gui.testBreakglass"), 10, 430, 260)
 	var cur struct{ week, tag, path string }
 	var entries []app.ListEntry
@@ -634,7 +634,6 @@ func (o *operator) restore(parent ui.Parent) {
 	}
 	m.On().WmCreate(func(_ ui.WmCreate) int {
 		showDropDowns(source)
-		_ = m.Hwnd().SetTimer(timerOperator, 5000)
 		loadPeriods()
 		return 0
 	})
@@ -701,20 +700,19 @@ func (o *operator) restore(parent ui.Parent) {
 	}
 	toOrig.On().BnClicked(func() { doRestore(func() ([]string, bool) { return []string{"--original"}, true }) })
 	toDir.On().BnClicked(func() {
-		doRestore(func() ([]string, bool) { return RestoreTo(pickFolder(uintptr(m.Hwnd()), o.t("gui.restoreTo"))) })
+		doRestore(func() ([]string, bool) { return RestoreTo(pickFolder(uintptr(pg.win.Hwnd()), o.t("gui.restoreTo"))) })
 	})
 	toDesktop.On().BnClicked(func() {
 		doRestore(func() ([]string, bool) { return RestoreTo(desktopRestored()) })
 	})
 	bg.On().BnClicked(func() {
-		file := fileDialog(uintptr(m.Hwnd()), false, o.t("gui.testBreakglass"), "")
+		file := fileDialog(uintptr(pg.win.Hwnd()), false, o.t("gui.testBreakglass"), "")
 		if file == "" {
 			return
 		}
 		ev := o.plain(append([]string{"verify", "--identity", file}, fromCopy()...)...)
 		o.report(m, ev, o.t("gui.breakglassOK"))
 	})
-	m.ShowModal()
 }
 
 // --- Log and language (T11.11) ---
