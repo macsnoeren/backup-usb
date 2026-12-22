@@ -68,9 +68,9 @@ func (o *operator) settingsAt(start Page) {
 func newSettingsWindow(o *operator, start Page) *settingsWindow {
 	m, th := newModalThemed(o.main.wnd, o.t("gui.settings"), settingsWidth, settingsHeight)
 	sw := &settingsWindow{o: o, wnd: m, th: th, items: NavItems(app.KeysState{}, runtime.GOOS), pages: map[Page]*settingsPage{}, hover: -1, pics: map[navSpec][]byte{}}
-	sw.build = map[Page]func(*settingsPage){PageGeneral: o.general}
+	sw.build = map[Page]func(*settingsPage){PageGeneral: o.general, PageDisks: o.disks}
 	sw.open = map[Page]func(ui.Parent){
-		PageDisks: o.disks, PageKeys: o.keys, PageRestore: o.restore,
+		PageKeys: o.keys, PageRestore: o.restore,
 		PageUpdates: o.updates, PageLog: o.logAndLanguage, PageAbout: o.about,
 	}
 	for i, it := range sw.items {

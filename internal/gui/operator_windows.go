@@ -395,9 +395,8 @@ func (o *operator) general(pg *settingsPage) {
 
 // --- Disks (T11.7) ---
 
-func (o *operator) disks(parent ui.Parent) {
-	m := newModal(parent, o.t("gui.tab.disks"), 640, 380)
-	o.watchTimeout(m)
+func (o *operator) disks(pg *settingsPage) {
+	m := pg.ctl
 	regList := listView(m, 10, 10, 620, 120, o.t("gui.name"), o.t("gui.lastBackup"), o.t("gui.connected"))
 	forget := button(m, o.t("gui.forget"), 10, 138, 120)
 	label(m, o.t("gui.disksInTurn"), 140, 135, 490, 36)
@@ -425,7 +424,6 @@ func (o *operator) disks(parent ui.Parent) {
 	}
 	m.On().WmCreate(func(_ ui.WmCreate) int {
 		fill()
-		_ = m.Hwnd().SetTimer(timerOperator, 5000)
 		return 0
 	})
 	register.On().BnClicked(func() {
@@ -446,7 +444,6 @@ func (o *operator) disks(parent ui.Parent) {
 			fill()
 		}
 	})
-	m.ShowModal()
 }
 
 // --- Keys (T11.8) ---
