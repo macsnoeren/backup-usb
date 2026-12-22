@@ -40,16 +40,18 @@ const (
 	Cross               // failed
 	Clock               // waiting, not now
 	Spinner             // working; Frames frames
+	Gear                // the settings button
+	Help                // the manual button
 )
 
 // Kinds lists every Kind.
-var Kinds = []Kind{Plug, Check, Warning, Cross, Clock, Spinner}
+var Kinds = []Kind{Plug, Check, Warning, Cross, Clock, Spinner, Gear, Help}
 
 // Frames is the number of frames of the spinner.
 const Frames = 8
 
 // Names are the file names of the kinds, for golden files and tests.
-var Names = map[Kind]string{Plug: "plug", Check: "check", Warning: "warning", Cross: "cross", Clock: "clock", Spinner: "spinner"}
+var Names = map[Kind]string{Plug: "plug", Check: "check", Warning: "warning", Cross: "cross", Clock: "clock", Spinner: "spinner", Gear: "gear", Help: "help"}
 
 // samples per pixel in each direction.
 const supersample = 4
@@ -95,6 +97,28 @@ var shapes = map[Kind]shape{
 		d := draw.Ring(x, y, 32, 32, 24, 6)
 		d = math.Min(d, draw.Segment(x, y, 32, 32, 32, 17, 5))
 		return math.Min(d, draw.Segment(x, y, 32, 32, 42, 38, 5))
+	},
+	Gear: func(x, y float64, _ int) float64 {
+		// A ring with eight teeth.
+		d := draw.Ring(x, y, 32, 32, 16, 9)
+		for i := 0; i < 8; i++ {
+			a := math.Pi / 4 * float64(i)
+			// A tooth is a thick short segment pointing outwards.
+			d = math.Min(d, draw.Segment(x, y, 32+17*math.Cos(a), 32+17*math.Sin(a), 32+24*math.Cos(a), 32+24*math.Sin(a), 8))
+		}
+		return d
+	},
+	Help: func(x, y float64, _ int) float64 {
+		// A question mark: an arc from the left over the top to the
+		// right, a stem down to the middle, and a dot.
+		d := math.Inf(1)
+		const cx, cy, r = 32.0, 24.0, 11.0
+		for a := -200.0; a <= 60; a += 5 { // degrees, clockwise from the right
+			t := a * math.Pi / 180
+			d = math.Min(d, draw.Circle(x, y, cx+r*math.Cos(t), cy+r*math.Sin(t), 3))
+		}
+		d = math.Min(d, draw.Segment(x, y, cx+r*math.Cos(60*math.Pi/180), cy+r*math.Sin(60*math.Pi/180), 32, 42, 6))
+		return math.Min(d, draw.Circle(x, y, 32, 51, 3.5))
 	},
 	Spinner: func(x, y float64, frame int) float64 {
 		// Eight dots on a ring; the dot at the frame is the largest and

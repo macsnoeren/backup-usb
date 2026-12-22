@@ -50,7 +50,7 @@ func TestGolden(t *testing.T) {
 }
 
 func TestEveryKind(t *testing.T) {
-	if len(Kinds) != len(Names) || len(Kinds) != int(Spinner)+1 {
+	if len(Kinds) != len(Names) || len(Kinds) != int(Help)+1 {
 		t.Fatalf("%d kinds, %d names", len(Kinds), len(Names))
 	}
 	c := theme.RGB(0x22A05B)

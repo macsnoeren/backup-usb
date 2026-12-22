@@ -56,6 +56,8 @@ type themer struct {
 	roles []fontRole
 	// onDPI runs after the fonts changed for a new DPI (the layout).
 	onDPI func(dpi int, suggested *win.RECT)
+	// onTheme runs after the palette changed while the window is open.
+	onTheme func(p theme.Palette)
 }
 
 type fontRole struct {
@@ -129,6 +131,9 @@ func attachTheme(w interface {
 	refresh := func() {
 		t.set(detectPalette())
 		t.applyDwm()
+		if t.onTheme != nil {
+			t.onTheme(t.p)
+		}
 		_ = t.hwnd().InvalidateRect(nil, true)
 	}
 	w.On().WmThemeChanged(refresh)

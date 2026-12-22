@@ -70,6 +70,7 @@ const (
 type mainWindow struct {
 	wnd      *ui.Main
 	theme    *themer
+	buttons  *buttonSet
 	card     cardPicture
 	cardRect Rect // where the card is, from the layout
 	spin     int  // the spinner frame
@@ -243,18 +244,19 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 	}
 	wnd := ui.NewMain(opts)
 	th := attachTheme(wnd)
-	m := &mainWindow{wnd: wnd, theme: th, menu: menu, cli: cli, p: p, auto: o.Auto, settingsOnly: settingsOnly, opts: o, start: tray, model: NewModel(p.Lang, time.Now)}
+	bs := attachButtons(wnd, th)
+	m := &mainWindow{wnd: wnd, theme: th, buttons: bs, menu: menu, cli: cli, p: p, auto: o.Auto, settingsOnly: settingsOnly, opts: o, start: tray, model: NewModel(p.Lang, time.Now)}
 	// The places come from StatusLayout at the first WM_SIZE; the sizes
 	// here only keep the controls visible until then.
 	r := StatusLayout(ui.DpiX(statusWidth), ui.DpiY(statusHeight), 96, true)
-	button := func(key string, rc Rect) *ui.Button {
-		return ui.NewButton(wnd, ui.OptsButton().Text(p.T(key)).Position(rc.X, rc.Y).Width(rc.W).Height(rc.H))
+	button := func(key string, kind ButtonKind, rc Rect, onCard bool) *ui.Button {
+		return bs.add(wnd, kind, p.T(key), rc, onCard).ctl
 	}
 	static := func(text string, rc Rect, style co.SS) *ui.Static {
 		return ui.NewStatic(wnd, ui.OptsStatic().Text(text).Position(rc.X, rc.Y).Size(rc.W, rc.H).CtrlStyle(style))
 	}
-	m.gear = button("gui.btn.settings", r.Gear)
-	m.help = button("gui.btn.help", r.Help)
+	m.gear = bs.addIcon(wnd, glyph.Gear, p.T("gui.btn.settings"), r.Gear).ctl
+	m.help = bs.addIcon(wnd, glyph.Help, p.T("gui.btn.help"), r.Help).ctl
 	m.help.On().BnClicked(func() { openManual(m.wnd, p) })
 	m.head = static(p.T("gui.checking"), r.Head, co.SS_LEFT)
 	m.detail = static("", r.Detail, co.SS_LEFT)
@@ -274,15 +276,15 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 		_ = wnd.Hwnd().InvalidateRect(&rc, false)
 	})
 	m.progress = ui.NewProgressBar(wnd, ui.OptsProgressBar().Position(r.Progress.X, r.Progress.Y).Size(r.Progress.W, r.Progress.H).Range(0, 100))
-	m.action = button("", r.Action)
+	m.action = button("", Primary, r.Action, true)
 	m.footer = static("", r.Footer, co.SS_LEFT)
 	// The banner is hidden until there is an update; the window grows by
 	// bannerHeight when it shows.
 	m.banner = static("", r.Banner, co.SS_LEFT)
-	m.bInstall = button("gui.update.install", r.BInstall)
-	m.bLater = button("gui.update.later", r.BLater)
-	m.bSkip = button("gui.update.skip", r.BSkip)
-	m.bNew = button("gui.update.whatsNew", r.BNew)
+	m.bInstall = button("gui.update.install", Primary, r.BInstall, false)
+	m.bLater = button("gui.update.later", Secondary, r.BLater, false)
+	m.bSkip = button("gui.update.skip", Secondary, r.BSkip, false)
+	m.bNew = button("gui.update.whatsNew", Secondary, r.BNew, false)
 	th.onDPI = func(_ int, suggested *win.RECT) {
 		_ = wnd.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: suggested.Left, Y: suggested.Top}, win.SIZE{Cx: suggested.Right - suggested.Left, Cy: suggested.Bottom - suggested.Top}, co.SWP_NOZORDER|co.SWP_NOACTIVATE)
 	}

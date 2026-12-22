@@ -51,19 +51,27 @@ func bgra(img *image.NRGBA) []byte {
 
 // paint blits the card at the rectangle it was rendered for.
 func (c *cardPicture) paint(hdc win.HDC, at Rect) {
-	if len(c.bgra) == 0 || c.spec.W != at.W || c.spec.H != at.H {
+	if c.spec.W != at.W || c.spec.H != at.H {
+		return
+	}
+	blit(hdc, c.bgra, at)
+}
+
+// blit copies top-down 32-bit pixels of the size of at onto the DC.
+func blit(hdc win.HDC, pixels []byte, at Rect) {
+	if len(pixels) < at.W*at.H*4 || at.W <= 0 || at.H <= 0 {
 		return
 	}
 	var bmi win.BITMAPINFO
 	bmi.BmiHeader.SetBiSize()
-	bmi.BmiHeader.Width = int32(c.spec.W)   //nolint:gosec // pixel counts
-	bmi.BmiHeader.Height = -int32(c.spec.H) //nolint:gosec // negative: top-down
+	bmi.BmiHeader.Width = int32(at.W)   //nolint:gosec // pixel counts
+	bmi.BmiHeader.Height = -int32(at.H) //nolint:gosec // negative: top-down
 	bmi.BmiHeader.Planes = 1
 	bmi.BmiHeader.BitCount = co.BITCOUNT_32
 	bmi.BmiHeader.Compression = co.BI_RGB
 	_, _ = hdc.SetDIBitsToDevice(
 		win.POINT{X: int32(at.X), Y: int32(at.Y)}, win.SIZE{Cx: int32(at.W), Cy: int32(at.H)}, //nolint:gosec // pixel counts
-		win.POINT{}, 0, c.spec.H, unsafe.Pointer(&c.bgra[0]), &bmi, co.DIB_COLORS_RGB) //nolint:gosec // Win32 call
+		win.POINT{}, 0, at.H, unsafe.Pointer(&pixels[0]), &bmi, co.DIB_COLORS_RGB) //nolint:gosec // Win32 call
 }
 
 // rect converts to the Win32 form.

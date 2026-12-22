@@ -436,7 +436,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   (`-update`), test dat elke `State` een pictogram heeft. *Klaar als:*
   bouwt; `status-*`-schermafbeeldingen vernieuwd en in de handleiding.
 
-- [ ] **T17.7 Moderne knoppen** Owner-draw primaire en secundaire knoppen
+- [x] **T17.7 Moderne knoppen** Owner-draw primaire en secundaire knoppen
   (`BS_OWNERDRAW`, `WM_DRAWITEM`, hover via `TrackMouseEvent`, ingedrukt,
   focusring, uitgeschakeld, `RoundRect`); tandwiel en ? als pictogramknoppen
   met glyphs uit T17.6; in hoog contrast de standaardknoppen. *Test eerst:*
