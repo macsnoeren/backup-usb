@@ -62,6 +62,7 @@ func updateWorld(t *testing.T, version string) (*world, *releaseServer) {
 	t.Cleanup(hs.Close)
 	w := newWorld(t)
 	w.updateAPI = hs.URL
+	w.goos, w.goarch = "linux", "amd64" // the same hints on every runner
 	old := Version
 	Version = version
 	t.Cleanup(func() { Version = old })

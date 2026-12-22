@@ -28,7 +28,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/macsnoeren/backup-usb/internal/config"
 	"github.com/macsnoeren/backup-usb/internal/testutil"
+	"github.com/macsnoeren/backup-usb/internal/update"
 )
 
 // The real binary (version e2e-test, a development build) checks a local
@@ -66,7 +68,9 @@ func TestUpdateCheck(t *testing.T) {
 	if res.Current != "e2e-test" || res.Available || res.Source != "dev" || hits != 1 {
 		t.Fatalf("result: %+v hits=%d", res, hits)
 	}
-	if _, err := os.Stat(filepath.Join(m.cfgDir, "usb-backup.update.json")); err != nil {
+	// The state lives next to the log: on Windows in "logs" under the
+	// settings folder, on Linux in the settings folder itself.
+	if _, err := os.Stat(filepath.Join(config.Defaults().LogDir(m.cfgDir), update.StateFile)); err != nil {
 		t.Fatalf("state file: %v", err)
 	}
 
