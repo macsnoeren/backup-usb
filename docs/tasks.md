@@ -191,7 +191,7 @@ Het uitgewerkte plan met testcriteria staat in `dev-update-plan.md` §3 en §4 (
 - [x] **T17.11 Algemeen als formulier** Groepen uit de instellingentabel met passende controls; Geavanceerd houdt de ruwe lijst; `Fields(cfg)` en `FieldFor(err)`. *Klaar als:* elke sleutel precies één keer; validatiefout markeert het veld.
 - [x] **T17.12 Bladeren en herstellen** Mappenboom, bestandenlijst met vinkjes, broodkruimelpad, zoekveld; `Breadcrumb`, `TreeFrom`, `Selection`. *Klaar als:* tabeltests; schermafbeelding.
 - [x] **T17.13 Eerste installatie als wizard** Stappen met voortgang en Terug/Volgende; `Wizard`-toestandsmachine. *Klaar als:* geen stap over te slaan; Terug niet voorbij de break-glass-bevestiging.
-- [ ] **T17.14 Toegankelijkheid en afronding** Tabvolgorde, focus, hoog contrast, toegankelijke namen; definitieve schermafbeeldingen (licht en donker); handleiding, README, CHANGELOG, `docs/handmatige-tests.md`, notitie in `docs/security-review.md`. *Klaar als:* alles groen in de CI.
+- [x] **T17.14 Toegankelijkheid en afronding** Tabvolgorde, focus, hoog contrast, toegankelijke namen; definitieve schermafbeeldingen (licht en donker); handleiding, README, CHANGELOG, `docs/handmatige-tests.md`, notitie in `docs/security-review.md`. *Klaar als:* alles groen in de CI.
 
 ## Open punten
 

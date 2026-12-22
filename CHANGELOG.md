@@ -32,6 +32,22 @@ without a section here and uses the section as the release notes.
   setting, so an older version refuses a settings file that contains them:
   downgrade only after removing them with the newer version's `config set`.
 
+### Changed
+
+- The Windows window has a new look: it follows the light or dark theme and
+  the accent colour of Windows (and a contrast theme, with system colours
+  only), uses the system fonts and can be resized. The status is a card
+  with an icon and a thin progress bar; under it a small card per disk with
+  the last backup, the free space and the health. Short messages at the
+  bottom replace most of the confirmation dialogs.
+- The settings are one window with the sections on the left; **General** is
+  a form that saves every change at once, the remaining settings are a list
+  under **Advanced**. **Browse and restore** has a folder tree, a path of
+  crumbs, a search field and check boxes. The first-time setup is a wizard
+  of five steps (password, break-glass key, folders, disk, ready).
+- The program declares itself a Windows 10/11 application with the common
+  controls 6 and long paths (application manifest).
+
 ### Removed
 
 - The setting `webhookUrl`, which was never used. A settings file that still

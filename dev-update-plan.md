@@ -161,7 +161,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
 
 ### Fase 16 – Automatische updates
 
-- [ ] **T16.0 Ontwerp bijwerken** `docs/DESIGN.md`: de scope-regel over
+- [x] **T16.0 Ontwerp bijwerken** `docs/DESIGN.md`: de scope-regel over
   netwerk krijgt de uitzondering; nieuwe sectie "Automatische updates" met de
   tabel uit §2; instellingentabel krijgt `updateCheck` en `updateRepo`;
   commandotabel krijgt `update`; "Release" noemt `SHA256SUMS.ed25519`.
@@ -499,7 +499,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   de break-glass-bevestiging). *Klaar als:* bouwt; schermafbeelding per
   stap; handmatige test op een pc zonder sleutels.
 
-- [ ] **T17.14 Toegankelijkheid en afronding** Tabvolgorde, zichtbare
+- [x] **T17.14 Toegankelijkheid en afronding** Tabvolgorde, zichtbare
   focus, Enter/Escape, hoog contrast, toegankelijke namen (venstertekst) op
   eigen controls, toetsenbord voor de navigatie; definitieve set
   schermafbeeldingen (licht en donker) gecommit; handleiding, README en

@@ -85,6 +85,11 @@ allowed turns its label red. The other settings are a list under
 
 ![General](img/settings-general.png)
 
+Everything works with the keyboard: Tab moves between the controls and shows
+a ring on the one that has the focus, the arrow keys move through the
+sections on the left, Enter confirms and Escape closes. With a Windows
+contrast theme the program uses the system colours only.
+
 ### With the command line
 
 ```
@@ -182,9 +187,11 @@ usb-backup-cli status                 # also shows the copy
 
 ### With the window
 
-Gear, vault password, **Browse and restore**. At the top, choose **USB disk**
-or **Local copy**. Double-click a backup and a source on the left, then open
-folders on the right. Select files or folders and choose where they go.
+Gear, vault password, **Browse and restore**. At the top left, choose
+**USB disk** or **Local copy** and double-click a backup. The tree below it
+shows the folders; click one and the list on the right follows, with the
+path as crumbs above it. **Search** finds a name in the whole backup. Tick
+the files or folders you want (or select them) and choose where they go.
 
 ![Browse and restore](img/settings-restore.png)
 

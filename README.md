@@ -79,22 +79,29 @@ run as yourself for `~/.config/usb-backup`.
 ### With the window (Windows)
 
 Click the gear (⚙) at the top right and agree to the question about
-administrator rights. On a fresh installation there is no
-password yet; you choose it now:
+administrator rights. On a fresh installation there is no password yet, so a
+wizard of five steps opens:
 
-1. Choose a vault password (at least 12 characters, twice). Choose a **new**
-   file for the **break-glass key**, then print it and keep the printout in a
-   safe. Tick *I have stored the break-glass key safely* to continue.
-2. The settings open. From now on the gear asks for this vault password.
-3. **General and sources → Add folder…** for every folder you want to back
-   up, with a short tag (for example `Data`, `Accounts`). The tag becomes the
-   file name on the disk.
-4. **Disks**: plug in a disk, select it, **Register** (the name `BACKUP1`,
+1. **Vault password**: at least 12 characters, twice.
+2. **Break-glass key**: choose a **new** file, print it and keep the printout
+   in a safe. Tick *I have stored the break-glass key safely* to continue;
+   the wizard cannot be closed before that.
+3. **Folders to back up**: **Add folder…** for every folder, with a short tag
+   (for example `Data`, `Accounts`). The tag becomes the file name on the
+   disk.
+4. **USB disk**: plug in a disk, select it, **Register** (the name `BACKUP1`,
    `BACKUP2`, … is filled in). Do the same with every other disk; you can add
    a disk at any time, and it is then the next one to be used.
-5. **General and sources**: choose how often a backup is made (*every week*
-   unless you change it), and tick *Start a backup when a registered disk is
-   inserted*. Without it a backup only starts while the window is open.
+5. **Finish** opens the settings. From now on the gear asks for the vault
+   password.
+
+The settings are one window: the sections on the left (General, Disks, Keys,
+Browse and restore, Updates, Log and language, About, Help), the chosen
+section on the right. **General** is a form; every change is saved at once
+and confirmed with a short message at the bottom. Check there how often a
+backup is made (*every week* unless you change it) and that *Start a backup
+when a registered disk is inserted* is ticked; without it a backup only
+starts while the window is open.
 
 ### With the command line (Windows or Linux)
 
@@ -243,10 +250,11 @@ requests, the program stays quiet and only writes a line in the log.
 
 ### With the window
 
-Gear → log in → **Browse and restore**. Double-click a backup and source on
-the left; on the right double-click folders to open them (**Up** goes
-back, **Search** finds names). Select files or folders (Ctrl/Shift-click)
-and choose:
+Gear → log in → **Browse and restore**. Double-click a backup on the left;
+the folder tree below it shows the source and its folders, the list on the
+right the chosen folder, with the path as crumbs above it (**Search** finds
+names in the whole backup). Tick the files or folders you want, or select
+them (Ctrl/Shift-click), and choose:
 
 - **Restore to original place**: existing files are **never** overwritten;
   a restored copy of an existing file is called

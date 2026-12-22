@@ -256,3 +256,23 @@ workflow, the banner and the launch of the setup), plus `make security`.
 | 10 | `update.Quiet` was unused. | info | Removed; the CLI answers from memory on every error of an automatic check. |
 
 Checked and found right: https only, fixed hosts, no userinfo or port, redirects re-checked; every size bounded (JSON 1 MiB, sums 64 KiB, signature 1 KiB, setup 200 MiB and exactly the announced size, state 64 KiB); signature before the sums are read, sums before any setup byte, hash and size before `Sync`, `Close` and rename; file names only from a parsed version inside an `os.Root`; cleanup touches only regular files of the pattern; the hash of the setup is computed on the handle that stays open until the process exists, no shell, no arguments; no secret in the state file, log, JSON or screenshots; the seed only from the environment, never echoed; the loopback switch only in a fakes build; banner state only on the window thread.
+
+## T17: the new look of the window (self-review)
+
+Reviewed over the diff of T17.0–T17.14 (`internal/gui`: theme, fonts,
+layout, card, buttons, footer cards, progress, toasts, the settings window
+with its pages, the General form, Browse and restore, the wizard, the
+manifest in `scripts/genicon`), plus `make security`.
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| 1 | Toasts show only texts from the message table, disk names and counts (`keys.rewrapped`), never CLI output, paths of key files or a password. Errors still go to a dialog with the CLI's message, as before. | checked | — |
+| 2 | Password fields in the wizard and in *Change password* are `ES_PASSWORD` edits; the text is taken out with `takeSecret` into `secmem`, compared and wiped; the wizard wipes the password when it is closed before the keys are made and hands it to the session afterwards. The second field is wiped with `defer`. | checked | Test `TestWizard` for the state machine; the Windows part is a manual test (T17.13). |
+| 3 | The screenshot mode (build tag `fakes` only) answers from `FakeAnswer` with made-up disks and folders; no real configuration, log or key is read, and the wizard is shown with a forced step and an empty password. `TestScreensMatchManual` keeps the list of pictures equal to the manual. | checked | — |
+| 4 | The General form sends every value as one argument of `config set` (no shell); the CLI validates and signs it. Exclusions go through `SourcesWithExclude`, which only changes the `exclude` list of the chosen source and re-encodes the JSON. | checked | Tests `TestSourcesWithExclude`, `TestFieldFor`. |
+| 5 | Restore from the tree, the crumbs and the search field passes the paths as arguments of `list`/`restore`; the window never builds a path of its own below the target, the CLI keeps its checks (`..`, absolute paths, symlinks). | checked | Tests in `browse_test.go`; CLI tests unchanged. |
+| 6 | Owner-drawn buttons, the painted cards and the toast strip carry the window text of what they show, for screen readers; nothing of it is secret. The settings window still closes itself when the operator session expires (5 s watch). | checked | — |
+
+The window was compiled for Windows amd64 and arm64, not run; the pictures
+in `docs/manual/img` are placeholders until `make screenshots` on Windows
+replaces them (see `handmatige-tests.md`, T17.14).
