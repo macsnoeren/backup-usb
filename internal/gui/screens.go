@@ -36,7 +36,8 @@ type Screen struct {
 	// settings window.
 	Lines []string
 	// Window is the settings window to show: settings, general, disks,
-	// keys, restore or updates.
+	// keys, restore or updates; setup-1 to setup-5 are the steps of the
+	// first-time setup.
 	Window string
 	// Update shows the update banner under the status screen.
 	Update bool
@@ -66,6 +67,11 @@ var Screens = []Screen{
 	{Name: "settings-restore", Window: "restore"},
 	{Name: "settings-keys", Window: "keys"},
 	{Name: "settings-updates", Window: "updates"},
+	{Name: "setup-1", Window: "setup-1"},
+	{Name: "setup-2", Window: "setup-2"},
+	{Name: "setup-3", Window: "setup-3"},
+	{Name: "setup-4", Window: "setup-4"},
+	{Name: "setup-5", Window: "setup-5"},
 }
 
 // ScreenUpdate is the update the screenshots show.

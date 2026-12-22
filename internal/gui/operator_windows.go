@@ -118,37 +118,14 @@ func onGear(mw *mainWindow) {
 	}
 }
 
-// firstSetup makes the keys on a fresh installation and opens the settings
-// with the new password. The CLI refuses when there are keys already.
+// firstSetup makes the keys on a fresh installation with the wizard and
+// opens the settings with the new password. The CLI refuses when there
+// are keys already.
 func firstSetup(mw *mainWindow) {
 	o := &operator{main: mw}
-	h := mw.wnd.Hwnd()
-	if id, _ := h.MessageBox(o.t("gui.firstSetup"), o.t("gui.title"), co.MB_OKCANCEL|co.MB_ICONINFORMATION); id != co.ID_OK {
+	if !runWizard(o, StepPassword) {
 		return
 	}
-	pw := o.askNewPassword(mw.wnd)
-	if pw == nil {
-		return
-	}
-	file := ""
-	for {
-		file = fileDialog(uintptr(h), true, o.t("gui.breakglassTitle"), "usb-backup-breakglass.txt")
-		if file == "" {
-			pw.Wipe()
-			return
-		}
-		if IsNewFile(file) {
-			break
-		}
-		_, _ = h.MessageBox(o.t("err.fileExists", file), o.t("gui.title"), co.MB_ICONWARNING)
-	}
-	ev := mw.cli.Call(context.Background(), [][]byte{pw.Bytes(), pw.Bytes()}, "keys", "init", "--breakglass-out", file)
-	if !o.report(mw.wnd, ev, "") {
-		pw.Wipe()
-		return
-	}
-	o.breakglassScreen(mw.wnd, file)
-	o.session = NewSession(pw, mw.cli.OperatorTimeout(context.Background()), time.Now) // takes pw over
 	o.settings()
 	o.session.End()
 }
@@ -627,38 +604,6 @@ func (o *operator) askNewPassword(parent ui.Parent) *secmem.Buffer {
 	cancel.On().BnClicked(func() { closeModal(m) })
 	m.ShowModal()
 	return out
-}
-
-// breakglassScreen shows where the key was saved and only continues after
-// the operator confirms it is stored; closing is refused until then.
-func (o *operator) breakglassScreen(parent ui.Parent, file string) {
-	m := newModal(parent, o.t("gui.breakglassTitle"), 520, 260)
-	label(m, o.t("gui.breakglassSaved", file), 10, 10, 500, 140)
-	print := button(m, o.t("gui.print"), 10, 160, 120)
-	confirm := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.confirmStored")).Position(ui.Dpi(10, 195)).Size(ui.Dpi(360, 20)))
-	cont := button(m, o.t("gui.continue"), 400, 192, 110)
-	// Controls only exist from WM_CREATE on.
-	m.On().WmCreate(func(_ ui.WmCreate) int { cont.Hwnd().EnableWindow(false); return 0 })
-	confirmed := false
-	print.On().BnClicked(func() { _ = shellExecute("print", file) })
-	confirm.On().BnClicked(func() { cont.Hwnd().EnableWindow(confirm.IsChecked()) })
-	cont.On().BnClicked(func() {
-		if confirm.IsChecked() {
-			confirmed = true
-			closeModal(m)
-		}
-	})
-	m.On().WmClose(func() {
-		if confirmed {
-			// This handler replaces windigo's own, which enables the parent
-			// again; without it the window behind stays frozen.
-			if owner, err := m.Hwnd().GetWindow(co.GW_OWNER); err == nil {
-				owner.EnableWindow(true)
-			}
-			_ = m.Hwnd().DestroyWindow()
-		}
-	})
-	m.ShowModal()
 }
 
 func (o *operator) keys(pg *settingsPage) {

@@ -174,7 +174,12 @@ func (s *shooter) tick() {
 	case "updates":
 		o.settingsAt(PageUpdates)
 	default:
-		s.failed = fmt.Errorf("%s: unknown window %q", sc.Name, sc.Window)
+		var step int
+		if n, _ := fmt.Sscanf(sc.Window, "setup-%d", &step); n == 1 && step >= 1 && step <= WizardSteps {
+			runWizard(o, WizardStep(step-1))
+		} else {
+			s.failed = fmt.Errorf("%s: unknown window %q", sc.Name, sc.Window)
+		}
 	}
 	o.session.End()
 	s.i++

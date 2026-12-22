@@ -44,24 +44,46 @@ window asks for administrator rights when you open the settings.
 
 ### With the window
 
-Click the gear at the top right of the window.
+Click the gear at the top right of the window. On a computer without keys
+the first-time setup opens: five steps with **Back** and **Next**.
+
+1. **Vault password**: choose a password of at least 12 characters, twice.
+
+![Step 1: the vault password](img/setup-1.png)
+
+2. **Break-glass key**: click **Save the break-glass key…** and choose a new
+   file. This makes the keys. Print the key and keep the printout in a safe;
+   tick *I have stored the break-glass key safely* to continue. From here
+   **Back** is no longer possible: the keys exist.
+
+![Step 2: the break-glass key](img/setup-2.png)
+
+3. **Folders to back up**: **Add folder…** for every folder, with a short tag
+   such as `Data` or `Accounts`. More can be added later.
+
+![Step 3: the folders](img/setup-3.png)
+
+4. **USB disk**: plug in a disk, select it, give it a name and click
+   **Register**. Without a disk at hand, do this later under **Disks**.
+
+![Step 4: the disk](img/setup-4.png)
+
+5. **Ready**: **Finish** opens the settings.
+
+![Step 5: ready](img/setup-5.png)
+
+The settings window has the sections on the left and the chosen section on
+the right.
 
 ![The settings](img/settings.png)
 
-1. Choose a vault password of at least 12 characters, twice. Choose a new
-   file for the **break-glass key**, print it and keep the printout in a safe.
-   Tick *I have stored the break-glass key safely* to continue.
-2. **General and sources**: **Add folder…** for every folder to back up, with
-   a short tag such as `Data` or `Accounts`.
-3. **Disks**: plug in a disk, select it and click **Register**. Do the same
-   for every other disk.
-4. **General and sources**: choose how often a backup is made and tick
-   *Start a backup when a registered disk is inserted*.
+**General** is a form: the folders, how often a backup is made, what to keep,
+the disks, the local copy and the notifications. Every change is saved at
+once and confirmed with a short message at the bottom; a value that is not
+allowed turns its label red. The other settings are a list under
+**Advanced**: select one, type the new value and click **Save**.
 
-![General and sources](img/settings-general.png)
-
-The frequency and the tick boxes take effect at once. For the other settings
-in the list: select one, type the new value and click **Save**.
+![General](img/settings-general.png)
 
 ### With the command line
 

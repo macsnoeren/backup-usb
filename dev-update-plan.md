@@ -491,7 +491,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   *Klaar als:* bouwt; schermafbeelding; handmatige test: los bestand
   terugzetten naar het bureaublad.
 
-- [ ] **T17.13 Eerste installatie als wizard** De flow uit `firstSetup`
+- [x] **T17.13 Eerste installatie als wizard** De flow uit `firstSetup`
   (wachtwoord → break-glass → bronmap → schijf → klaar) als stappen in de
   nieuwe schil, met voortgang bovenaan en Terug/Volgende; de verplichte
   bevestiging van de break-glass-sleutel blijft. *Test eerst:* pure
