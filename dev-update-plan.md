@@ -452,7 +452,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   `StatusReport` (één en meer schijven, kopie ontbreekt), bestaande
   footertests blijven groen. *Klaar als:* bouwt; schermafbeeldingen.
 
-- [ ] **T17.9 Meldingen in het venster** `Toast{Text, Kind, Until}` in het
+- [x] **T17.9 Meldingen in het venster** `Toast{Text, Kind, Until}` in het
   model met `Expire(now)`; strook onderin die na 4 s verdwijnt, voor
   "Opgeslagen en ondertekend", "Nu controleren: geen update" en dergelijke;
   fouten en vragen blijven een dialoog. `operator.report` gebruikt de toast

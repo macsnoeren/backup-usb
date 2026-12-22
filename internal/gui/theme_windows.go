@@ -58,6 +58,10 @@ type themer struct {
 	onDPI func(dpi int, suggested *win.RECT)
 	// onTheme runs after the palette changed while the window is open.
 	onTheme func(p theme.Palette)
+	// onReady runs once, at the first paint, when the window exists.
+	onReady []func()
+	// onDestroy runs when the window is gone.
+	onDestroy []func()
 }
 
 type fontRole struct {
@@ -112,6 +116,9 @@ func attachTheme(w interface {
 		if !t.dwm {
 			t.applyDwm()
 			t.applyFonts(t.hwnd().GetDpiForWindow())
+			for _, f := range t.onReady {
+				f()
+			}
 		}
 		if t.brush == 0 {
 			return int(t.hwnd().DefWindowProc(p.Raw.Msg, p.Raw.WParam, p.Raw.LParam))
@@ -190,6 +197,9 @@ func (t *themer) free() {
 
 // freeAll frees the brush and every font set, when the window is gone.
 func (t *themer) freeAll() {
+	for _, f := range t.onDestroy {
+		f()
+	}
 	t.free()
 	for _, fs := range append(t.old, t.fonts) {
 		if fs != nil {

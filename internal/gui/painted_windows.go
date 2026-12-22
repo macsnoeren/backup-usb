@@ -28,9 +28,13 @@ import (
 // newPainted creates a child window the program paints itself: no
 // border, no tab stop, no erasing (the paint covers everything). text is
 // its window text, which a screen reader says.
-func newPainted(parent ui.Parent, rc Rect, text string, paint func(hdc win.HDC, size Rect)) *ui.Control {
+func newPainted(parent ui.Parent, rc Rect, text string, visible bool, paint func(hdc win.HDC, size Rect)) *ui.Control {
+	style := co.WS_CHILD | co.WS_CLIPSIBLINGS
+	if visible {
+		style |= co.WS_VISIBLE
+	}
 	c := ui.NewControl(parent, ui.OptsControl().Position(rc.X, rc.Y).Size(rc.W, rc.H).
-		Style(co.WS_CHILD|co.WS_VISIBLE|co.WS_CLIPSIBLINGS).ExStyle(co.WS_EX_LEFT).ClassBrush(0))
+		Style(style).ExStyle(co.WS_EX_LEFT).ClassBrush(0))
 	c.On().WmEraseBkgnd(func(ui.WmEraseBkgnd) int { return 1 })
 	c.On().WmPaint(func() {
 		h := c.Hwnd()
@@ -95,7 +99,7 @@ type picture struct {
 // newFooter creates the footer control.
 func newFooter(parent ui.Parent, t *themer, rc Rect) *footerControl {
 	f := &footerControl{t: t}
-	f.ctl = newPainted(parent, rc, "", f.paint)
+	f.ctl = newPainted(parent, rc, "", true, f.paint)
 	return f
 }
 
@@ -144,7 +148,7 @@ type progressControl struct {
 // newProgress creates the bar.
 func newProgress(parent ui.Parent, t *themer, rc Rect, text string) *progressControl {
 	c := &progressControl{t: t}
-	c.ctl = newPainted(parent, rc, text, c.paint)
+	c.ctl = newPainted(parent, rc, text, true, c.paint)
 	return c
 }
 

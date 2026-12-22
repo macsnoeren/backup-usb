@@ -72,7 +72,7 @@ func (o *operator) report(parent ui.Parent, ev Event, okText string) bool {
 		return false
 	}
 	if okText != "" {
-		_, _ = h.MessageBox(okText, o.t("gui.title"), co.MB_ICONINFORMATION)
+		toast(parent, o.t("gui.title"), okText, ToastSuccess)
 	}
 	return true
 }
@@ -360,7 +360,7 @@ func (o *operator) general(parent ui.Parent) {
 		case ev.Code == 1: // saved, but without encryption there is no copy
 			_, _ = m.Hwnd().MessageBox(o.t("msg.copyNotEncrypted"), o.t("gui.title"), co.MB_ICONWARNING)
 		default:
-			_, _ = m.Hwnd().MessageBox(o.t("gui.saved"), o.t("gui.title"), co.MB_ICONINFORMATION)
+			toast(m, o.t("gui.title"), o.t("gui.saved"), ToastSuccess)
 		}
 		fill()
 	}
@@ -598,7 +598,7 @@ func (o *operator) keys(parent ui.Parent) {
 			done = append(done, o.t("keys.rewrapped", r.Disk, r.Rewrapped, r.Current))
 		}
 		if len(done) > 0 {
-			_, _ = m.Hwnd().MessageBox(strings.Join(done, "\n"), o.t("gui.title"), co.MB_ICONINFORMATION)
+			toast(m, o.t("gui.title"), strings.Join(done, " · "), ToastInfo)
 		}
 	})
 	m.ShowModal()
@@ -717,7 +717,7 @@ func (o *operator) restore(parent ui.Parent) {
 	doRestore := func(where func() (dest []string, ok bool)) {
 		sel := selected()
 		if len(sel) == 0 {
-			_, _ = m.Hwnd().MessageBox(o.t("gui.selectFiles"), o.t("gui.title"), co.MB_ICONINFORMATION)
+			toast(m, o.t("gui.title"), o.t("gui.selectFiles"), ToastWarning)
 			return
 		}
 		dest, ok := where()
@@ -830,7 +830,13 @@ func (o *operator) updates(parent ui.Parent) {
 		_ = status.Hwnd().SetWindowText(o.t("gui.busyWait"))
 		go func() {
 			ev := o.plain("update", "check")
-			m.UiThread(func() { setStatus(ev) })
+			m.UiThread(func() {
+				setStatus(ev)
+				var res update.Result
+				if ev.Event != "error" && json.Unmarshal(ev.Report, &res) == nil && !res.Available && !res.Checked.IsZero() {
+					toast(m, o.t("gui.title"), o.t("update.upToDate", res.Current), ToastInfo)
+				}
+			})
 		}()
 	})
 	m.ShowModal()

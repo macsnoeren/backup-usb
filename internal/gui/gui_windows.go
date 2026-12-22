@@ -71,6 +71,7 @@ type mainWindow struct {
 	wnd      *ui.Main
 	theme    *themer
 	buttons  *buttonSet
+	toast    *toastStrip
 	card     cardPicture
 	cardRect Rect // where the card is, from the layout
 	spin     int  // the spinner frame
@@ -286,6 +287,7 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 	m.bLater = button("gui.update.later", Secondary, r.BLater, false)
 	m.bSkip = button("gui.update.skip", Secondary, r.BSkip, false)
 	m.bNew = button("gui.update.whatsNew", Secondary, r.BNew, false)
+	m.toast = attachToast(wnd, th)
 	th.onDPI = func(_ int, suggested *win.RECT) {
 		_ = wnd.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: suggested.Left, Y: suggested.Top}, win.SIZE{Cx: suggested.Right - suggested.Left, Cy: suggested.Bottom - suggested.Top}, co.SWP_NOZORDER|co.SWP_NOACTIVATE)
 	}
@@ -366,6 +368,7 @@ func (m *mainWindow) layout(size win.SIZE) {
 		}
 	}
 	_ = dwp.EndDeferWindowPos()
+	m.toast.place()
 	_ = h.InvalidateRect(nil, true) // centred texts move
 }
 
