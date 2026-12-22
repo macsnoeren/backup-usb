@@ -72,7 +72,7 @@ func dib(img *image.NRGBA) []byte {
 func images() ([]iconImage, error) {
 	var out []iconImage
 	for _, s := range sizes {
-		img := draw(s)
+		img := draw256(s)
 		data := dib(img)
 		if s == 256 {
 			var err error
@@ -249,7 +249,7 @@ func files() (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := pngBytes(draw(256))
+	p, err := pngBytes(draw256(256))
 	if err != nil {
 		return nil, err
 	}

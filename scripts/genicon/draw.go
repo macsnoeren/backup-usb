@@ -19,46 +19,33 @@ package main
 
 import (
 	"image"
-	"image/color"
 	"math"
+
+	"github.com/macsnoeren/backup-usb/internal/draw"
 )
 
 // The icon is drawn from shapes on a 256x256 grid: a USB stick on a blue
 // tile with a green "checked" badge. Every size is drawn on its own (with
-// supersampling) instead of scaled, so it stays sharp.
+// supersampling, internal/draw) instead of scaled, so it stays sharp.
 
-type rgb struct{ r, g, b float64 }
+type rgb = draw.RGB
 
 var (
-	tileTop    = rgb{0x3B, 0x8E, 0xF0}
-	tileBottom = rgb{0x17, 0x45, 0x9E}
-	white      = rgb{0xFF, 0xFF, 0xFF}
-	stickShade = rgb{0xDC, 0xE8, 0xF8}
-	metal      = rgb{0xB9, 0xC9, 0xDE}
-	hole       = rgb{0x2A, 0x5F, 0xB8}
-	green      = rgb{0x22, 0xA0, 0x5B}
+	tileTop    = rgb{R: 0x3B, G: 0x8E, B: 0xF0}
+	tileBottom = rgb{R: 0x17, G: 0x45, B: 0x9E}
+	white      = rgb{R: 0xFF, G: 0xFF, B: 0xFF}
+	stickShade = rgb{R: 0xDC, G: 0xE8, B: 0xF8}
+	metal      = rgb{R: 0xB9, G: 0xC9, B: 0xDE}
+	hole       = rgb{R: 0x2A, G: 0x5F, B: 0xB8}
+	green      = rgb{R: 0x22, G: 0xA0, B: 0x5B}
 )
 
-// roundRect is the signed distance to a rounded rectangle.
-func roundRect(x, y, x0, y0, x1, y1, r float64) float64 {
-	cx, cy := (x0+x1)/2, (y0+y1)/2
-	dx := math.Abs(x-cx) - (x1-x0)/2 + r
-	dy := math.Abs(y-cy) - (y1-y0)/2 + r
-	return math.Hypot(math.Max(dx, 0), math.Max(dy, 0)) + math.Min(math.Max(dx, dy), 0) - r
-}
-
-func circle(x, y, cx, cy, r float64) float64 { return math.Hypot(x-cx, y-cy) - r }
-
-// segment is the distance to a thick line with round ends.
-func segment(x, y, ax, ay, bx, by, w float64) float64 {
-	t := ((x-ax)*(bx-ax) + (y-ay)*(by-ay)) / ((bx-ax)*(bx-ax) + (by-ay)*(by-ay))
-	t = math.Max(0, math.Min(1, t))
-	return math.Hypot(x-ax-t*(bx-ax), y-ay-t*(by-ay)) - w/2
-}
-
-func mix(a, b rgb, t float64) rgb {
-	return rgb{a.r + (b.r-a.r)*t, a.g + (b.g-a.g)*t, a.b + (b.b-a.b)*t}
-}
+var (
+	roundRect = draw.RoundRect
+	circle    = draw.Circle
+	segment   = draw.Segment
+	mix       = draw.Mix
+)
 
 // at is the color at a point; ok is false outside the tile. Small icons get
 // fewer details and a larger badge.
@@ -100,31 +87,11 @@ func at(x, y float64, small bool) (c rgb, ok bool) {
 	return c, true
 }
 
-// draw renders the icon at size pixels.
-func draw(size int) *image.NRGBA {
-	const ss = 8 // samples per pixel, in both directions
-	img := image.NewNRGBA(image.Rect(0, 0, size, size))
-	for py := 0; py < size; py++ {
-		for px := 0; px < size; px++ {
-			var sum rgb
-			n := 0.0
-			for sy := 0; sy < ss; sy++ {
-				for sx := 0; sx < ss; sx++ {
-					x := (float64(px) + (float64(sx)+0.5)/ss) * 256 / float64(size)
-					y := (float64(py) + (float64(sy)+0.5)/ss) * 256 / float64(size)
-					if c, ok := at(x, y, size <= 24); ok {
-						sum.r, sum.g, sum.b, n = sum.r+c.r, sum.g+c.g, sum.b+c.b, n+1
-					}
-				}
-			}
-			if n == 0 {
-				continue
-			}
-			img.SetNRGBA(px, py, color.NRGBA{
-				R: uint8(math.Round(sum.r / n)), G: uint8(math.Round(sum.g / n)), B: uint8(math.Round(sum.b / n)),
-				A: uint8(math.Round(n / (ss * ss) * 255)),
-			})
-		}
-	}
-	return img
+// draw renders the icon at size pixels: 8 by 8 samples per pixel on the
+// 256 grid.
+func draw256(size int) *image.NRGBA {
+	small := size <= 24
+	return draw.Render(size, size, 8, func(x, y float64) (rgb, bool) {
+		return at(x*256/float64(size), y*256/float64(size), small)
+	})
 }

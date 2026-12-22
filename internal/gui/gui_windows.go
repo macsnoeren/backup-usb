@@ -36,6 +36,7 @@ import (
 
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/config"
+	"github.com/macsnoeren/backup-usb/internal/gui/glyph"
 	"github.com/macsnoeren/backup-usb/internal/gui/theme"
 	"github.com/macsnoeren/backup-usb/internal/msg"
 	"github.com/macsnoeren/backup-usb/internal/update"
@@ -54,6 +55,8 @@ const (
 	timerSettings  = 3
 	timerTray      = 4
 	timerUpdate    = 5
+	timerSpin      = 6 // the spinner of the status card
+	spinMs         = 125
 	deviceSettleMs = 2500
 
 	// Menu commands; windigo numbers its controls down from 0xDFFF.
@@ -67,6 +70,10 @@ const (
 type mainWindow struct {
 	wnd      *ui.Main
 	theme    *themer
+	card     cardPicture
+	cardRect Rect // where the card is, from the layout
+	spin     int  // the spinner frame
+	spinning bool
 	head     *ui.Static
 	detail   *ui.Static
 	footer   *ui.Static
@@ -249,8 +256,23 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 	m.gear = button("gui.btn.settings", r.Gear)
 	m.help = button("gui.btn.help", r.Help)
 	m.help.On().BnClicked(func() { openManual(m.wnd, p) })
-	m.head = static(p.T("gui.checking"), r.Head, co.SS_CENTER)
-	m.detail = static("", r.Detail, co.SS_CENTER)
+	m.head = static(p.T("gui.checking"), r.Head, co.SS_LEFT)
+	m.detail = static("", r.Detail, co.SS_LEFT)
+	th.standsOnCard(m.head, m.detail)
+	wnd.On().WmPaint(func() {
+		var ps win.PAINTSTRUCT
+		hdc, err := wnd.Hwnd().BeginPaint(&ps)
+		if err != nil {
+			return
+		}
+		m.paintCard(hdc)
+		wnd.Hwnd().EndPaint(&ps)
+	})
+	wnd.On().WmTimer(timerSpin, func() {
+		m.spin++
+		rc := m.cardRect.rect()
+		_ = wnd.Hwnd().InvalidateRect(&rc, false)
+	})
 	m.progress = ui.NewProgressBar(wnd, ui.OptsProgressBar().Position(r.Progress.X, r.Progress.Y).Size(r.Progress.W, r.Progress.H).Range(0, 100))
 	m.action = button("", r.Action)
 	m.footer = static("", r.Footer, co.SS_LEFT)
@@ -287,10 +309,38 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 	return m
 }
 
+// paintCard draws the status card for the current view and theme; the
+// picture is rendered again only when something it depends on changed.
+func (m *mainWindow) paintCard(hdc win.HDC) {
+	if m.cardRect.W <= 0 || m.theme == nil {
+		return
+	}
+	m.card.update(cardSpec{
+		W: m.cardRect.W, H: m.cardRect.H, DPI: m.wnd.Hwnd().GetDpiForWindow(),
+		Palette: m.theme.p, Tone: toneOf(m.lastView), Glyph: glyphFor(m.lastView.State), Frame: m.spin,
+	})
+	m.card.paint(hdc, m.cardRect)
+}
+
+// animate runs the spinner while the view shows one.
+func (m *mainWindow) animate(v View) {
+	spin := glyphFor(v.State) == glyph.Spinner
+	if spin == m.spinning {
+		return
+	}
+	m.spinning = spin
+	if spin {
+		_ = m.wnd.Hwnd().SetTimer(timerSpin, spinMs)
+	} else {
+		_ = m.wnd.Hwnd().KillTimer(timerSpin)
+	}
+}
+
 // layout places every control for the client size, from StatusLayout.
 func (m *mainWindow) layout(size win.SIZE) {
 	h := m.wnd.Hwnd()
 	r := StatusLayout(int(size.Cx), int(size.Cy), h.GetDpiForWindow(), m.bannerShown)
+	m.cardRect = r.Card
 	places := []struct {
 		ctl interface{ Hwnd() win.HWND }
 		rc  Rect
@@ -767,6 +817,11 @@ func (m *mainWindow) onAction() {
 // render draws a view.
 func (m *mainWindow) render(v View) {
 	m.lastView = v
+	m.animate(v)
+	if m.cardRect.W > 0 {
+		rc := m.cardRect.rect()
+		_ = m.wnd.Hwnd().InvalidateRect(&rc, false)
+	}
 	_ = m.head.Hwnd().SetWindowText(v.Headline)
 	_ = m.detail.Hwnd().SetWindowText(v.Detail)
 	if v.Footer != "" {

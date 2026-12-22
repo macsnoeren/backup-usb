@@ -426,7 +426,7 @@ Fase 16 en de GUI-koppeling krijgen een notitie in
   rects op drie DPI's. *Klaar als:* bouwt; handmatige test: slepen en
   verplaatsen tussen schermen met andere schaal.
 
-- [ ] **T17.6 Statuskaart met pictogrammen** Tekenprimitieven uit
+- [x] **T17.6 Statuskaart met pictogrammen** Tekenprimitieven uit
   `scripts/genicon/draw.go` verhuizen naar `internal/draw` (genicon blijft
   werken); `internal/gui/glyph`: USB-stekker, vinkje, waarschuwing, kruis,
   klok, draaiende indicator (8 frames), op 4× getekend en verkleind. Venster:

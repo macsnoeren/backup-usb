@@ -57,16 +57,27 @@ func TestStatusLayoutInvariants(t *testing.T) {
 					t.Errorf("%s: banner laid out while hidden", name)
 				}
 				// The texts take the width; the footer takes the height.
-				if r.Head.W != W-2*r.Head.X || r.Footer.W != r.Head.W {
-					t.Errorf("%s: texts do not span the width: %+v", name, r)
+				if r.Card.W != W-2*r.Card.X || r.Footer.W != r.Card.W {
+					t.Errorf("%s: card and footer do not span the width: %+v", name, r)
 				}
 				if r.Footer.Bottom() != H-r.Footer.X && !banner {
 					t.Errorf("%s: footer does not reach the bottom: %+v", name, r.Footer)
 				}
+				// The texts, the progress bar and the button lie inside the
+				// card, right of the glyph.
+				glyphRight := r.Card.X + cardGlyph(r.Card.W, r.Card.H, dpi).Right()
+				for _, in := range []Rect{r.Head, r.Detail, r.Progress, r.Action} {
+					if in.X <= glyphRight || in.Y < r.Card.Y || in.Right() > r.Card.Right() || in.Bottom() > r.Card.Bottom() {
+						t.Errorf("%s: %+v not inside the card %+v beside the glyph", name, in, r.Card)
+					}
+				}
+				if r.Card.Y < r.Gear.Bottom() || r.Footer.Y < r.Card.Bottom() {
+					t.Errorf("%s: card overlaps the buttons or the footer", name)
+				}
 			}
 			// Growing the window grows the texts and the footer, never the buttons.
 			a, b := StatusLayout(minW, minH, dpi, banner), StatusLayout(minW+200, minH+100, dpi, banner)
-			if b.Head.W != a.Head.W+200 || b.Footer.H != a.Footer.H+100 || b.Action.W != a.Action.W || b.Gear.X != a.Gear.X+200 {
+			if b.Head.W != a.Head.W+200 || b.Card.W != a.Card.W+200 || b.Footer.H != a.Footer.H+100 || b.Action.W != a.Action.W || b.Gear.X != a.Gear.X+200 {
 				t.Errorf("dpi %d banner=%v: growth wrong: %+v vs %+v", dpi, banner, a, b)
 			}
 		}

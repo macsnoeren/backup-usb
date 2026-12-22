@@ -34,8 +34,9 @@ func (r Rect) Overlaps(o Rect) bool {
 // StatusRects places every control of the status screen.
 type StatusRects struct {
 	Help, Gear                    Rect // top right
-	Head, Detail                  Rect // the sentence and the line under it
-	Progress, Action              Rect // centred
+	Card                          Rect // the panel with the glyph and the texts
+	Head, Detail                  Rect // the sentence and the line under it, beside the glyph
+	Progress, Action              Rect // under the texts, inside the card
 	Footer                        Rect // takes the room that is left
 	Banner                        Rect // the update strip: text ...
 	BInstall, BLater, BSkip, BNew Rect // ... and its buttons
@@ -62,8 +63,8 @@ func MinStatusSize(dpi int, banner bool) (w, h int) {
 // StatusLayout lays the status screen out in a client area of w by h
 // pixels at dpi. Smaller than MinStatusSize it lays out as if the window
 // had the minimum size (Windows keeps it from getting smaller). Extra
-// width goes to the texts, extra height to the footer; the banner, when
-// shown, takes the bottom strip.
+// width goes to the card and the texts, extra height to the footer; the
+// banner, when shown, takes the bottom strip.
 func StatusLayout(w, h, dpi int, banner bool) StatusRects {
 	minW, minH := MinStatusSize(dpi, banner)
 	w, h = max(w, minW), max(h, minH)
@@ -74,11 +75,14 @@ func StatusLayout(w, h, dpi int, banner bool) StatusRects {
 	btn := px(24)
 	r.Gear = Rect{w - m - px(36), grid, px(36), btn}
 	r.Help = Rect{r.Gear.X - px(4) - px(36), grid, px(36), btn}
-	r.Head = Rect{m, px(40), w - 2*m, px(50)}
-	r.Detail = Rect{m, px(95), w - 2*m, px(40)}
-	pw := min(px(440), w-2*px(60))
-	r.Progress = Rect{(w - pw) / 2, px(140), pw, px(18)}
-	r.Action = Rect{(w - px(180)) / 2, px(170), px(180), btn}
+	r.Card = Rect{m, px(40), w - 2*m, px(160)}
+	g := cardGlyph(r.Card.W, r.Card.H, dpi)
+	tx := r.Card.X + g.Right() + px(18)
+	tw := r.Card.Right() - px(16) - tx
+	r.Head = Rect{tx, r.Card.Y + px(16), tw, px(50)}
+	r.Detail = Rect{tx, r.Card.Y + px(68), tw, px(36)}
+	r.Progress = Rect{tx, r.Card.Y + px(108), tw, px(10)}
+	r.Action = Rect{tx, r.Card.Y + px(124), px(180), btn}
 
 	bottom := h
 	if banner {

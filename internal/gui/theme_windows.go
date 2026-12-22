@@ -45,9 +45,12 @@ type themer struct {
 	hwnd  func() win.HWND
 	p     theme.Palette
 	brush win.HBRUSH // the background; 0 in high contrast
+	card  win.HBRUSH // the card, for the labels on it
 	dwm   bool       // the window attributes were set
-	fonts *fontSet
-	old   []*fontSet // fonts of earlier DPIs, freed with the window
+	// onCard are the labels that stand on the card and get its colour.
+	onCard []interface{ Hwnd() win.HWND }
+	fonts  *fontSet
+	old    []*fontSet // fonts of earlier DPIs, freed with the window
 	// roles are the controls with another font than Body: the heading,
 	// captions and buttons; set with role before the window is created.
 	roles []fontRole
@@ -114,6 +117,12 @@ func attachTheme(w interface {
 			return win.HBRUSH(t.hwnd().DefWindowProc(p.Raw.Msg, p.Raw.WParam, p.Raw.LParam))
 		}
 		_, _ = p.Hdc().SetTextColor(colorref(t.p.Text))
+		for _, c := range t.onCard {
+			if c.Hwnd() == p.HwndControl() {
+				_, _ = p.Hdc().SetBkColor(colorref(t.p.Card))
+				return t.card
+			}
+		}
 		_, _ = p.Hdc().SetBkColor(colorref(t.p.Background))
 		return t.brush
 	})
@@ -145,7 +154,13 @@ func (t *themer) set(p theme.Palette) {
 	t.p = p
 	if !p.HighContrast {
 		t.brush, _ = win.CreateBrushIndirect(&win.LOGBRUSH{Style: co.BRS_SOLID, Color: colorref(p.Background)})
+		t.card, _ = win.CreateBrushIndirect(&win.LOGBRUSH{Style: co.BRS_SOLID, Color: colorref(p.Card)})
 	}
+}
+
+// standsOnCard marks labels that stand on the status card.
+func (t *themer) standsOnCard(ctls ...interface{ Hwnd() win.HWND }) {
+	t.onCard = append(t.onCard, ctls...)
 }
 
 // free deletes the brush; the fonts go with the window (freeAll).
@@ -153,6 +168,10 @@ func (t *themer) free() {
 	if t.brush != 0 {
 		_ = t.brush.DeleteObject()
 		t.brush = 0
+	}
+	if t.card != 0 {
+		_ = t.card.DeleteObject()
+		t.card = 0
 	}
 }
 
