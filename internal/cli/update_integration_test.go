@@ -84,7 +84,7 @@ func TestUpdateCheckNewerAndState(t *testing.T) {
 	if !r.Available || r.Latest != "v0.4.0" || !r.Setup || r.Source != update.SourceNetwork {
 		t.Fatalf("result: %+v", r)
 	}
-	st, err := update.LoadState(w.cfgDir) // Linux: the log folder is the configuration folder
+	st, err := update.LoadState(w.logDir()) // the state lives next to the log
 	if err != nil || st.Latest != "v0.4.0" || st.ETag != `"t1"` {
 		t.Fatalf("state: %+v %v", st, err)
 	}
@@ -212,7 +212,7 @@ func TestUpdateCheckErrors(t *testing.T) {
 
 func TestUpdateCheckDamagedStateIgnored(t *testing.T) {
 	w, _ := updateWorld(t, "v0.3.0")
-	testutil.WriteFile(t, w.cfgDir, update.StateFile, `{"latest":"v9.9.9","url":"https://evil.example/"}`)
+	testutil.WriteFile(t, w.logDir(), update.StateFile, `{"latest":"v9.9.9","url":"https://evil.example/"}`)
 	r := w.checkJSON(t, "--auto")
 	if !r.Available || r.Latest != "v0.4.0" || r.URL != "https://github.com/macsnoeren/backup-usb/releases/tag/v0.4.0" {
 		t.Fatalf("planted state used: %+v", r)
