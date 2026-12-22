@@ -746,8 +746,8 @@ func (o *operator) logAndLanguage(parent ui.Parent) {
 
 // updates lets the operator switch the automatic check and choose the
 // repository, and lets anyone check now.
-func (o *operator) updates(parent ui.Parent) {
-	m := newModal(parent, o.t("gui.tab.updates"), 440, 230)
+func (o *operator) updates(pg *settingsPage) {
+	m := pg.ctl
 	cfg := o.loadConfig()
 	check := ui.NewCheckBox(m, ui.OptsCheckBox().Text(o.t("gui.update.check")).Position(ui.Dpi(20, 15)).Size(ui.Dpi(400, 20)))
 	check.SetCheck(cfg.UpdateCheck)
@@ -756,7 +756,6 @@ func (o *operator) updates(parent ui.Parent) {
 	save := button(m, o.t("gui.save"), 20, 105, 100)
 	now := button(m, o.t("gui.update.checkNow"), 130, 105, 130)
 	status := label(m, "", 20, 145, 400, 40)
-	o.watchTimeout(m)
 	setStatus := func(ev Event) {
 		var res update.Result
 		if ev.Event == "error" {
@@ -798,7 +797,6 @@ func (o *operator) updates(parent ui.Parent) {
 			})
 		}()
 	})
-	m.ShowModal()
 }
 
 // userName is the Windows user of this process, for messages.

@@ -172,7 +172,7 @@ func (s *shooter) tick() {
 	case "restore":
 		o.settingsAt(PageRestore)
 	case "updates":
-		o.updates(s.m.wnd)
+		o.settingsAt(PageUpdates)
 	default:
 		s.failed = fmt.Errorf("%s: unknown window %q", sc.Name, sc.Window)
 	}
