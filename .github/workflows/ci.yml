@@ -113,6 +113,9 @@ jobs:
     # artifact and commit the pictures to update them.
     if: github.event_name != 'schedule'
     runs-on: windows-latest
+    # The window prints every stage and ends itself after two minutes
+    # without progress; this is the backstop.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6

@@ -35,6 +35,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -49,6 +50,10 @@ import (
 )
 
 const timerShot = 9
+
+// stuckAfter is how long a screen may take before the run gives up: a
+// dialog that waits for a click would otherwise hang the CI job for hours.
+const stuckAfter = 2 * time.Minute
 
 func init() {
 	testMode = func(args []string) (int, bool) {
@@ -72,6 +77,36 @@ type shooter struct {
 	name    string
 	suffix  string // "-dark" for the dark theme
 	failed  error
+	// steps counts every stage that was reached and stage names the last
+	// one; the watchdog ends the run when they stop changing.
+	steps atomic.Int64
+	stage atomic.Pointer[string]
+}
+
+// note records a stage and prints it, so the log shows how far the run got.
+func (s *shooter) note(stage string) {
+	s.stage.Store(&stage)
+	s.steps.Add(1)
+	fmt.Println("screenshots:", stage)
+}
+
+// watchdog ends the process when no stage is reached for stuckAfter.
+func (s *shooter) watchdog() {
+	last, since := s.steps.Load(), time.Now()
+	for range time.Tick(5 * time.Second) {
+		if n := s.steps.Load(); n != last {
+			last, since = n, time.Now()
+			continue
+		}
+		if time.Since(since) >= stuckAfter {
+			stage := ""
+			if p := s.stage.Load(); p != nil {
+				stage = *p
+			}
+			fmt.Fprintf(os.Stderr, "screenshots: no progress for %s after %q\n", stuckAfter, stage)
+			os.Exit(2)
+		}
+	}
 }
 
 func runScreenshots(dir string) int {
@@ -102,6 +137,8 @@ func runScreenshots(dir string) int {
 	m := newMainWindowControls(cli, msg.Printer{Lang: msg.EN}, Options{}, TraySettings{}, false)
 	m.screenshots = true
 	s := &shooter{dir: dir, m: m, suffix: suffix}
+	s.note("start")
+	go s.watchdog()
 	modalHook = s.modal
 	m.wnd.On().WmCreate(func(_ ui.WmCreate) int {
 		setWindowIcon(uintptr(m.wnd.Hwnd()))
@@ -131,6 +168,7 @@ func (s *shooter) tick() {
 		return
 	}
 	sc := Screens[s.i]
+	s.note("screen " + sc.Name)
 	if len(sc.Lines) > 0 {
 		model := NewModel(msg.EN, func() time.Time { return screenTime })
 		model.SetStatus(ScreenStatus())
@@ -182,6 +220,7 @@ func (s *shooter) tick() {
 		}
 	}
 	o.session.End()
+	s.note("closed " + sc.Name)
 	s.i++
 	_ = h.SetTimer(timerShot, 300)
 }
@@ -206,6 +245,7 @@ func (s *shooter) modal(m *ui.Modal, _ string) {
 	}
 	m.On().WmShowWindow(func(p ui.WmShowWindow) {
 		if p.IsBeingShown() {
+			s.note("shown " + name)
 			_ = m.Hwnd().SetTimer(timerShot, 1500) // after the lists were filled
 		}
 	})
@@ -228,6 +268,7 @@ func (s *shooter) save(h win.HWND, name string) {
 	if err != nil && s.failed == nil {
 		s.failed = fmt.Errorf("%s: %w", name, err)
 	}
+	s.note("saved " + name + s.suffix)
 }
 
 var (
