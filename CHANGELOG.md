@@ -12,6 +12,8 @@ without a section here and uses the section as the release notes.
 
 ## Unreleased
 
+## 1.1.0
+
 ### Added
 
 - Browse and restore can restore the open folder or the whole backup of a
@@ -27,6 +29,9 @@ without a section here and uses the section as the release notes.
 - A file that is damaged in the backup no longer stops a restore: the others
   are restored, the damaged ones are named, and the exit code is still 12 or
   13. A file asked for twice (itself and its folder) is restored once.
+- Updated the modules for encryption (`age` 1.4.0, `x/crypto`, `x/sys`).
+  Backups and vaults of older versions open as before; nothing has to be
+  encrypted again, because the keys were post-quantum from the start.
 
 ### Fixed
 

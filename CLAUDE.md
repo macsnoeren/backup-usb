@@ -36,6 +36,17 @@ Geen Docker. Alles moet lokaal draaien met `go test`.
 
 Een taak is pas klaar als de security-review geen open punten heeft. Een gevonden probleem wordt in dezelfde taak opgelost, met een test die het probleem aantoont. Kan dat niet, dan komt het onder "Open punten" en gaat de taak niet door.
 
+## Vóór elke push naar `main`
+
+De CI draait op Linux én Windows met de nieuwste Go en de nieuwste hulpprogramma's. Lokaal groen is dus niet genoeg; vooral Windows ging vaak mis. Daarom altijd eerst:
+
+1. Loop de wijzigingen na op wat alleen op de runners misgaat: open bestanden en paden op Windows, krappe tijdslimieten in tests, `gofmt` en lint van een nieuwere Go, nieuwe schermen in `internal/gui/screens.go`.
+2. Push de branch (niet `main`) en start de CI daarop: `gh workflow run ci --ref <branch>`. Dat maakt geen release.
+3. Wacht tot alle jobs groen zijn: `test` op Linux en Windows, `cross-build` en `screenshots`. Bekijk ook de schermafbeeldingen (artifact `screenshots`) als het venster is gewijzigd.
+4. Gaat er iets mis: oplossen op de branch en opnieuw draaien. Pas naar `main` als de CI groen is op precies de commit die gepusht wordt.
+
+Pushen, ook van een branch, alleen als de gebruiker daarom vraagt of ermee instemt.
+
 ## Codeerregels
 
 - `cmd/*/main.go` blijft dun: alleen `os.Exit(cli.Run(os.Args, os.Stdin, os.Stdout, os.Stderr))`.
