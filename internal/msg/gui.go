@@ -131,6 +131,7 @@ func init() {
 		"gui.save":                      {EN: "Save", NL: "Opslaan"},
 		"gui.saved":                     {EN: "Saved and signed.", NL: "Opgeslagen en ondertekend."},
 		"gui.register":                  {EN: "Register", NL: "Registreren"},
+		"gui.diskChanged":               {EN: "The disks have changed. Choose the disk again.", NL: "De schijven zijn gewijzigd. Kies de schijf opnieuw."},
 		"gui.forget":                    {EN: "Forget", NL: "Vergeten"},
 		"gui.name":                      {EN: "Name", NL: "Naam"},
 		"gui.lastBackup":                {EN: "Last backup", NL: "Laatste back-up"},

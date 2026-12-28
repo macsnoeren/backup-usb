@@ -201,6 +201,7 @@ Gevraagd door de eigenaar na de eerste dag in gebruik (2026-12-28).
 - [x] **T18.2 Grootte van mappen** `list` geeft een map de grootte en het aantal bestanden van alles erin; het venster en de CLI tonen dat in plaats van 0 B. *Klaar als:* tests voor geneste mappen, lege mappen en zoeken.
 - [x] **T18.3 Map of hele back-up herstellen** Keuze *aangevinkt*, *deze map* of *de hele back-up*; één knop voor een zelfgekozen plek (de knop voor het bureaublad vervalt); venster met voortgang en Annuleren; de uitslag noemt ook wat niet of onder een andere naam is teruggezet. *Klaar als:* tabeltests; annuleren laat geen `.part` achter.
 - [x] **T18.4 Leesbaar pad** Padknoppen zo breed als hun tekst; past het niet, dan vallen de middelste mappen weg achter "…". *Klaar als:* tabeltest dat elke tekst past; de lijst toont de naam binnen de map.
+- [x] **T18.5 Schijvenlijst volgt de USB-poort** De lijst in stap 4 van de eerste installatie en op de pagina Schijven werd alleen bij het openen gevuld; hij ververst nu na insteken en verwijderen (`WM_DEVICECHANGE`), op de achtergrond. *Klaar als:* tabeltest dat de keuze en een getypte naam blijven staan, en dat de keuze vervalt als een andere schijf dezelfde letter krijgt. Uit de review: vlak voor het registreren opnieuw kijken, en `enroll` laat een stationsletter voorgaan op een label.
 
 ## Open punten
 

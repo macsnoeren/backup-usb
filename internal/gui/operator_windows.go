@@ -625,44 +625,36 @@ func (o *operator) disks(pg *settingsPage) {
 	label(m, o.t("gui.name"), 10, 305, 60, 20)
 	name := edit(m, "", 70, 302, 140, false)
 	register := button(m, o.t("gui.register"), 220, 300, 120)
-	var rep app.DisksReport
-	fill := func() {
-		ev := o.plain("disks")
-		_ = json.Unmarshal(ev.Report, &rep)
+	disks := &diskList{o: o, list: conList, name: name}
+	disks.shown = func(rep app.DisksReport) {
+		chosen := ""
+		if items := regList.SelectedItems(); len(items) == 1 {
+			chosen = items[0].Text(0)
+		}
 		regList.DeleteAllItems()
 		for _, r := range rep.Registered {
 			c := "-"
 			if r.Connected {
 				c = r.Mount
 			}
-			regList.AddItem(r.Name, DiskLastBackup(o.main.p, r), c)
-		}
-		name.SetText(NextDiskName(rep.Registered))
-		conList.DeleteAllItems()
-		for _, v := range rep.Connected {
-			conList.AddItem(v.Mount, v.Label, v.State+" "+v.Name)
+			if item := regList.AddItem(r.Name, DiskLastBackup(o.main.p, r), c); r.Name == chosen {
+				item.Select(true)
+			}
 		}
 	}
 	m.On().WmCreate(func(_ ui.WmCreate) int {
-		fill()
+		disks.fill()
 		return 0
 	})
-	register.On().BnClicked(func() {
-		items := conList.SelectedItems()
-		if len(items) != 1 {
-			return
-		}
-		if o.report(m, o.call("enroll", items[0].Text(0), "--name", name.Text(), "--force"), o.t("gui.saved")) {
-			fill()
-		}
-	})
+	disks.follow(pg.win, func() bool { return true }) // the page is not read again when it is opened
+	register.On().BnClicked(func() { disks.register(m) })
 	forget.On().BnClicked(func() {
 		items := regList.SelectedItems()
 		if len(items) != 1 {
 			return
 		}
 		if o.report(m, o.call("forget", items[0].Text(0)), "") {
-			fill()
+			disks.fill()
 		}
 	})
 }

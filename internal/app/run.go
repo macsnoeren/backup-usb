@@ -262,12 +262,18 @@ func registeredSerial(reg *disk.Registry, serial string) bool {
 	return false
 }
 
+// matchesTarget reports whether target names v by drive, device or label.
 func matchesTarget(v volume.Volume, target string) bool {
+	return matchesPath(v, target) || target != "" && strings.EqualFold(target, v.Label)
+}
+
+// matchesPath reports whether target is the mount point or device of v.
+func matchesPath(v volume.Volume, target string) bool {
 	norm := func(s string) string {
 		return strings.TrimRight(strings.ToLower(strings.ReplaceAll(s, `\`, "/")), "/")
 	}
 	t := norm(target)
-	return t != "" && (t == norm(v.Mount) || t == norm(v.Device) || strings.EqualFold(target, v.Label))
+	return t != "" && (t == norm(v.Mount) || t == norm(v.Device))
 }
 
 // pickDisk waits for a due disk and returns it.

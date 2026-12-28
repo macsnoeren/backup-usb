@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,16 +55,20 @@ func NewUUID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }
 
-// findVolume returns the connected volume matching target, mounted.
+// findVolume returns the connected volume matching target, mounted. A drive
+// or device goes before a label: whoever made a disk chose its label, and
+// "E:\" as the label of another disk must not take the place of drive E:.
 func findVolume(ctx context.Context, deps *Deps, target string) (volume.Volume, error) {
 	vols, err := deps.Finder.Volumes(ctx)
 	if err != nil {
 		return volume.Volume{}, Errorf(KindIO, err, "err.listDisks")
 	}
-	for _, v := range vols {
-		if !matchesTarget(v, target) {
-			continue
-		}
+	i := slices.IndexFunc(vols, func(v volume.Volume) bool { return matchesPath(v, target) })
+	if i < 0 {
+		i = slices.IndexFunc(vols, func(v volume.Volume) bool { return matchesTarget(v, target) })
+	}
+	if i >= 0 {
+		v := vols[i]
 		if v.Mount == "" {
 			m, undo, err := deps.Finder.Mount(ctx, v)
 			if err != nil {

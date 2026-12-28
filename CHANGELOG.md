@@ -30,6 +30,12 @@ without a section here and uses the section as the release notes.
 
 ### Fixed
 
+- A disk that is plugged in or removed while the setup asks for a USB disk,
+  or while the settings are open, now appears in or leaves the list by itself.
+  Before, the setup needed Back and Next. A chosen disk and a typed name stay.
+- *Register* first looks whether the chosen disk is still the one on that
+  drive letter. `enroll E:` takes drive E:, also when another disk has `E:`
+  as its label.
 - Browse and restore: the names in the path above the files are no longer
   cut. Each button is as wide as its name, and folders in the middle of a
   long path make room behind "…". The list shows names without the path of

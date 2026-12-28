@@ -63,8 +63,9 @@ the first-time setup opens: five steps with **Back** and **Next**.
 
 ![Step 3: the folders](img/setup-3.png)
 
-4. **USB disk**: plug in a disk, select it, give it a name and click
-   **Register**. Without a disk at hand, do this later under **Disks**.
+4. **USB disk**: plug in a disk, wait a few seconds until it is in the list,
+   select it, give it a name and click **Register**. Without a disk at hand,
+   do this later under **Disks**.
 
 ![Step 4: the disk](img/setup-4.png)
 

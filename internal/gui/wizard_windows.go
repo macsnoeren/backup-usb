@@ -19,7 +19,6 @@ package gui
 
 import (
 	"context"
-	"encoding/json"
 	"path/filepath"
 	"time"
 	"unicode/utf8"
@@ -28,7 +27,6 @@ import (
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
 
-	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/gui/theme"
 	"github.com/macsnoeren/backup-usb/internal/password"
 	"github.com/macsnoeren/backup-usb/internal/secmem"
@@ -286,7 +284,8 @@ func (w *wizardWindow) sourcePage(page Rect) func() bool {
 	return func() bool { return true }
 }
 
-// diskPage registers a connected disk; without one, later.
+// diskPage registers a connected disk; without one, later. A disk that is
+// plugged in while the page shows appears in the list.
 func (w *wizardWindow) diskPage(page Rect) func() bool {
 	m, o := w.pages[StepDisk].ctl, w.o
 	px := func(v int) int { return theme.Px(v, ui.DpiX(96)) }
@@ -295,32 +294,14 @@ func (w *wizardWindow) diskPage(page Rect) func() bool {
 	staticAt(m, o.t("gui.name"), Rect{0, page.H - px(20), px(60), px(20)})
 	name := editAt(m, Rect{px(64), page.H - px(24), px(160), px(24)}, 0)
 	register := buttonAt(m, o.t("gui.register"), Rect{px(232), page.H - px(24), px(120), px(24)})
-	fill := func() {
-		if o.session == nil {
-			return
-		}
-		var rep app.DisksReport
-		_ = json.Unmarshal(o.plain("disks").Report, &rep)
-		list.DeleteAllItems()
-		for _, v := range rep.Connected {
-			list.AddItem(v.Mount, v.Label, v.State+" "+v.Name)
-		}
-		name.SetText(NextDiskName(rep.Registered))
-	}
+	disks := &diskList{o: o, list: list, name: name}
 	m.On().WmShowWindow(func(p ui.WmShowWindow) {
-		if p.IsBeingShown() {
-			fill()
+		if p.IsBeingShown() && o.session != nil {
+			disks.fill()
 		}
 	})
-	register.On().BnClicked(func() {
-		items := list.SelectedItems()
-		if len(items) != 1 {
-			return
-		}
-		if o.report(w.wnd, o.call("enroll", items[0].Text(0), "--name", name.Text(), "--force"), o.t("gui.saved")) {
-			fill()
-		}
-	})
+	disks.follow(w.wnd, func() bool { return o.session != nil && w.wiz.Step() == StepDisk })
+	register.On().BnClicked(func() { disks.register(w.wnd) })
 	return func() bool { return true }
 }
 

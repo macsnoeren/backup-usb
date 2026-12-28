@@ -292,3 +292,19 @@ Scope: the choice of how much to restore, the progress window
 | 6 | The password copy for the child process is wiped on every path and is not in arguments or messages; `os.Root`, no overwriting, the removal of `.part` files and the SHA-256 check are unchanged. | checked | Test `TestJSONStreamCancelRestore`. |
 
 The window was compiled for Windows, not run (see `handmatige-tests.md`, T18.3).
+
+## T18.5: the list of disks follows the USB port (reviewed by an agent that did not write the code)
+
+Scope: `diskList` (first-time setup, step 4, and the Disks page), and which
+disk *Register* writes to.
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| 1 | Between a swap of disks and the new list, *Register* could register another disk that got the same drive letter; with `--force` that drops the old registration of that disk. Existed before. | medium/low | *Register* reads the disks again and goes on only if the same volume (serial numbers, state) is still there. A moment remains between that look and `enroll`. Test `TestSelectionAfter`. |
+| 2 | `enroll` compared its target with drive, device and label, and took the first match: a disk with the label `E:\` could take the place of drive E:. Existed before. | medium/low | A drive or device goes before a label. Test `TestFindVolumeLabelIsNoDrive`. |
+| 3 | The look in the background had no time limit; a failing disk left a process behind for every plug. | low | `disksTimeout` (1 minute), and a newer event ends the older look. |
+| 4 | One look 2.5 s after the event misses a slow disk. | low | Looks again after 2, 4 and 8 s more; draws only what is new. |
+| 5 | A failed look emptied both lists without a message. | low | The disks on screen stay. |
+| 6 | The look in the background uses no password and does not extend the operator session; late and stale answers are dropped; the lists are only touched on the window thread; labels are only shown. | checked | — |
+
+The window was compiled for Windows, not run (see `handmatige-tests.md`, T18.5).
