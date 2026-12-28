@@ -45,7 +45,7 @@ func newPainted(parent ui.Parent, rc Rect, text string, visible bool, paint func
 		}
 		defer h.EndPaint(&ps)
 		if rc, err := h.GetClientRect(); err == nil {
-			paint(hdc, Rect{0, 0, int(rc.Right), int(rc.Bottom)})
+			buffered(hdc, Rect{0, 0, int(rc.Right), int(rc.Bottom)}, paint)
 		}
 	})
 	c.On().WmCreate(func(ui.WmCreate) int {
@@ -53,6 +53,71 @@ func newPainted(parent ui.Parent, rc Rect, text string, visible bool, paint func
 		return 0
 	})
 	return c
+}
+
+// buffered paints in memory and copies the result to the screen in one
+// step, so the background never shows between two texts (no flicker).
+func buffered(hdc win.HDC, size Rect, paint func(hdc win.HDC, size Rect)) {
+	if size.W <= 0 || size.H <= 0 {
+		return
+	}
+	mem, err := hdc.CreateCompatibleDC()
+	if err != nil {
+		paint(hdc, size)
+		return
+	}
+	defer func() { _ = mem.DeleteDC() }()
+	bmp, err := hdc.CreateCompatibleBitmap(size.W, size.H)
+	if err != nil {
+		paint(hdc, size)
+		return
+	}
+	defer func() { _ = bmp.DeleteObject() }()
+	old, err := mem.SelectObjectBmp(bmp)
+	if err != nil {
+		paint(hdc, size)
+		return
+	}
+	defer func() { _, _ = mem.SelectObjectBmp(old) }() // before the bitmap is deleted
+	paint(mem, size)
+	_ = hdc.BitBlt(win.POINT{}, win.SIZE{Cx: int32(size.W), Cy: int32(size.H)}, mem, win.POINT{}, co.ROP_SRCCOPY) //nolint:gosec // pixel counts
+}
+
+// cardText is a text on the status card, wrapped over the lines that fit.
+// A standard label erases itself before it draws, which flickers when the
+// text changes all the time.
+type cardText struct {
+	ctl  *ui.Control
+	t    *themer
+	role theme.FontRole
+	text string
+}
+
+// newCardText creates the text.
+func newCardText(parent ui.Parent, t *themer, rc Rect, text string, role theme.FontRole) *cardText {
+	c := &cardText{t: t, role: role, text: text}
+	c.ctl = newPainted(parent, rc, text, true, c.paint)
+	return c
+}
+
+// set shows another text; the window text is what a screen reader says.
+func (c *cardText) set(text string) {
+	if text == c.text {
+		return
+	}
+	c.text = text
+	_ = c.ctl.Hwnd().SetWindowText(text)
+	_ = c.ctl.Hwnd().InvalidateRect(nil, false)
+}
+
+func (c *cardText) paint(hdc win.HDC, size Rect) {
+	rc := size.rect()
+	brush := c.t.card
+	if brush == 0 { // high contrast: the card has the window colour
+		brush = win.HBRUSH(co.COLOR_WINDOW + 1)
+	}
+	_ = hdc.FillRect(&rc, brush)
+	drawLines(hdc, c.text, size, c.t.font(c.role), c.t.p.Text, co.DT_LEFT|co.DT_WORDBREAK|co.DT_EDITCONTROL|co.DT_END_ELLIPSIS)
 }
 
 // fillBackground paints the window background of the themer, or the
@@ -68,6 +133,11 @@ func fillBackground(hdc win.HDC, t *themer, size Rect) {
 
 // drawText writes one line in a font and colour, clipped to the rect.
 func drawText(hdc win.HDC, text string, rc Rect, font win.HFONT, c theme.Color, format co.DT) {
+	drawLines(hdc, text, rc, font, c, format|co.DT_SINGLELINE)
+}
+
+// drawLines is drawText for a text that may wrap.
+func drawLines(hdc win.HDC, text string, rc Rect, font win.HFONT, c theme.Color, format co.DT) {
 	if text == "" || rc.W <= 0 {
 		return
 	}
@@ -79,7 +149,7 @@ func drawText(hdc win.HDC, text string, rc Rect, font win.HFONT, c theme.Color, 
 	_, _ = hdc.SetBkMode(co.BKMODE_TRANSPARENT)
 	_, _ = hdc.SetTextColor(colorref(c))
 	r := rc.rect()
-	_, _ = hdc.DrawText(text, &r, format|co.DT_SINGLELINE|co.DT_NOPREFIX)
+	_, _ = hdc.DrawText(text, &r, format|co.DT_NOPREFIX)
 }
 
 // footerControl shows the footer items as a row of cards.
@@ -155,13 +225,17 @@ func newProgress(parent ui.Parent, t *themer, rc Rect, text string) *progressCon
 // set shows a view's progress; it reports whether the bar animates.
 func (c *progressControl) set(v View) bool {
 	pct, indeterminate, show := progressOf(v)
-	c.pct, c.indeterminate, c.tone = pct, indeterminate, toneOf(v)
+	tone := toneOf(v)
+	same := c.pct == pct && c.indeterminate == indeterminate && c.tone == tone
+	c.pct, c.indeterminate, c.tone = pct, indeterminate, tone
 	cmd := co.SW_HIDE
 	if show {
 		cmd = co.SW_SHOW
 	}
 	c.ctl.Hwnd().ShowWindow(cmd)
-	_ = c.ctl.Hwnd().InvalidateRect(nil, false)
+	if !same {
+		_ = c.ctl.Hwnd().InvalidateRect(nil, false)
+	}
 	return show && indeterminate
 }
 

@@ -47,10 +47,8 @@ type themer struct {
 	hwnd  func() win.HWND
 	p     theme.Palette
 	brush win.HBRUSH // the background; 0 in high contrast
-	card  win.HBRUSH // the card, for the labels on it
+	card  win.HBRUSH // the card, for the texts on it
 	dwm   bool       // the window attributes were set
-	// onCard are the labels that stand on the card and get its colour.
-	onCard []interface{ Hwnd() win.HWND }
 	// marked are the labels of fields with a validation error.
 	marked map[win.HWND]bool
 	plain  map[win.HWND]bool // check boxes without visual style (dark palette), see plainCheckBox
@@ -143,12 +141,6 @@ func attachTheme(w interface {
 		if t.marked[p.HwndControl()] {
 			_, _ = p.Hdc().SetTextColor(colorref(t.p.Error))
 		}
-		for _, c := range t.onCard {
-			if c.Hwnd() == p.HwndControl() {
-				_, _ = p.Hdc().SetBkColor(colorref(t.p.Card))
-				return t.card
-			}
-		}
 		_, _ = p.Hdc().SetBkColor(colorref(t.p.Background))
 		return t.brush
 	})
@@ -201,11 +193,6 @@ func (t *themer) mark(h win.HWND, on bool) {
 		delete(t.marked, h)
 	}
 	_ = h.InvalidateRect(nil, true)
-}
-
-// standsOnCard marks labels that stand on the status card.
-func (t *themer) standsOnCard(ctls ...interface{ Hwnd() win.HWND }) {
-	t.onCard = append(t.onCard, ctls...)
 }
 
 // free deletes the brush; the fonts go with the window (freeAll).

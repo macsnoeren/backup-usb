@@ -740,13 +740,16 @@ func copyAfterBackup(ctx context.Context, deps *Deps, cfg *config.Config, c *Can
 	}
 	for i, it := range todo {
 		deps.emit(Event{Event: "state", State: "copying", Disk: c.Reg.Name, Index: i + 1, Count: len(todo)})
+		gate := progressGate{now: deps.Now} // per folder: the state above clears the bar
 		err := copyFolder(ctx, deps, diskRoot, t, it, c.Reg.Name, now, func(n uint64) {
 			done += n
 			pct := 100
 			if total > 0 {
 				pct = int(min(done*100/total, 100))
 			}
-			deps.emit(Event{Event: "progress", Pct: pct, Done: done, Total: total})
+			if gate.pass(pct) {
+				deps.emit(Event{Event: "progress", Pct: pct, Done: done, Total: total})
+			}
 		})
 		if err != nil {
 			return fail(StatusFailed, err)

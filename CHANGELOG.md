@@ -12,6 +12,13 @@ without a section here and uses the section as the release notes.
 
 ## Unreleased
 
+### Fixed
+
+- The window no longer flickers while many small files are backed up: the
+  progress is reported at most once per percent or once a second, and only
+  the parts that change are drawn again. The progress bar, which did not
+  move during a backup, now does.
+
 ## 1.0.1
 
 ### Changed

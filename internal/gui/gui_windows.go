@@ -76,8 +76,8 @@ type mainWindow struct {
 	cardRect Rect // where the card is, from the layout
 	spin     int  // the spinner frame
 	spinning bool
-	head     *ui.Static
-	detail   *ui.Static
+	head     *cardText
+	detail   *cardText
 	footer   *footerControl
 	progress *progressControl
 	action   *ui.Button
@@ -97,6 +97,7 @@ type mainWindow struct {
 	job      *Job
 	auto     bool
 	lastView View
+	drawn    bool // render ran once: from then on it only draws changes
 	// settingsOnly: this process only shows the settings, as administrator.
 	settingsOnly bool
 	// settingsOpen: such a process was started and has not ended yet.
@@ -259,9 +260,8 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 	m.gear = bs.addIcon(wnd, glyph.Gear, p.T("gui.btn.settings"), r.Gear).ctl
 	m.help = bs.addIcon(wnd, glyph.Help, p.T("gui.btn.help"), r.Help).ctl
 	m.help.On().BnClicked(func() { openManual(m.wnd, p) })
-	m.head = static(p.T("gui.checking"), r.Head, co.SS_LEFT)
-	m.detail = static("", r.Detail, co.SS_LEFT)
-	th.standsOnCard(m.head, m.detail)
+	m.head = newCardText(wnd, th, r.Head, p.T("gui.checking"), theme.Heading)
+	m.detail = newCardText(wnd, th, r.Detail, "", theme.Body)
 	wnd.On().WmPaint(func() {
 		var ps win.PAINTSTRUCT
 		hdc, err := wnd.Hwnd().BeginPaint(&ps)
@@ -308,7 +308,6 @@ func newMainWindowControls(cli CLI, p msg.Printer, o Options, tray TraySettings,
 		}
 		p.Info().PtMinTrackSize = win.POINT{X: int32(w), Y: int32(hh)} //nolint:gosec // pixel counts
 	})
-	th.role(m.head, theme.Heading)
 	th.role(m.banner, theme.Caption)
 	return m
 }
@@ -329,7 +328,8 @@ func (m *mainWindow) paintCard(hdc win.HDC) {
 // animate runs the timer while the view shows a spinner or an
 // indeterminate progress bar.
 func (m *mainWindow) animate(v View) {
-	spin := glyphFor(v.State) == glyph.Spinner || m.progress.set(v)
+	sliding := m.progress.set(v)
+	spin := sliding || glyphFor(v.State) == glyph.Spinner
 	if spin == m.spinning {
 		return
 	}
@@ -350,7 +350,7 @@ func (m *mainWindow) layout(size win.SIZE) {
 		ctl interface{ Hwnd() win.HWND }
 		rc  Rect
 	}{
-		{m.help, r.Help}, {m.gear, r.Gear}, {m.head, r.Head}, {m.detail, r.Detail}, {m.progress.ctl, r.Progress},
+		{m.help, r.Help}, {m.gear, r.Gear}, {m.head.ctl, r.Head}, {m.detail.ctl, r.Detail}, {m.progress.ctl, r.Progress},
 		{m.action, r.Action}, {m.footer.ctl, r.Footer}, {m.banner, r.Banner}, {m.bInstall, r.BInstall},
 		{m.bLater, r.BLater}, {m.bSkip, r.BSkip}, {m.bNew, r.BNew},
 	}
@@ -825,28 +825,33 @@ func (m *mainWindow) onAction() {
 	}
 }
 
-// render draws a view.
+// render draws what changed since the last view.
 func (m *mainWindow) render(v View) {
-	m.lastView = v
+	ch, first := changed(m.lastView, v), !m.drawn
+	m.lastView, m.drawn = v, true
 	m.animate(v)
-	if m.cardRect.W > 0 {
+	if m.cardRect.W > 0 && (ch.Card || first) {
 		rc := m.cardRect.rect()
 		_ = m.wnd.Hwnd().InvalidateRect(&rc, false)
 	}
-	_ = m.head.Hwnd().SetWindowText(v.Headline)
-	_ = m.detail.Hwnd().SetWindowText(v.Detail)
-	if v.Footer != "" {
+	m.head.set(v.Headline)
+	m.detail.set(v.Detail)
+	if v.Footer != "" && (ch.Footer || first) {
 		m.footer.set(v.Items, v.Footer)
 	}
 	label := map[Button]string{ButtonCancel: "gui.btn.cancel", ButtonEject: "gui.btn.eject", ButtonDetails: "gui.btn.details", ButtonRetry: "gui.btn.retry"}[v.Button]
-	if label == "" {
+	switch {
+	case !ch.Action && !first:
+	case label == "":
 		m.action.Hwnd().ShowWindow(co.SW_HIDE)
-	} else {
+	default:
 		m.action.SetText(m.p.T(label))
 		m.action.Hwnd().ShowWindow(co.SW_SHOW)
 	}
-	icon := map[Color]string{Green: "✔ ", Orange: "⚠ ", Red: "✖ "}[v.Color]
-	_ = m.wnd.Hwnd().SetWindowText(strings.TrimSpace(icon + m.p.T("gui.title")))
+	if ch.Title || first {
+		icon := map[Color]string{Green: "✔ ", Orange: "⚠ ", Red: "✖ "}[v.Color]
+		_ = m.wnd.Hwnd().SetWindowText(strings.TrimSpace(icon + m.p.T("gui.title")))
+	}
 	// The settings and closing are not available while a backup runs.
 	if m.tray != nil {
 		m.tray.setTip(TrayTip(m.p, v))

@@ -535,12 +535,15 @@ func Run(ctx context.Context, deps *Deps, cfg *config.Config, opts RunOptions) (
 		aopts := archiveOptions(cfg, s)
 		aopts.ManifestTime = now
 		total := sizes[i]
+		gate := progressGate{now: deps.Now}
 		aopts.Progress = func(done uint64, _ string) {
 			pct := 100
 			if total > 0 {
 				pct = int(min(done*100/total, 100))
 			}
-			deps.emit(Event{Event: "progress", Tag: s.Tag, Pct: pct, Done: done, Total: total})
+			if gate.pass(pct) {
+				deps.emit(Event{Event: "progress", Tag: s.Tag, Pct: pct, Done: done, Total: total})
+			}
 		}
 		idx := i
 		job := ZipJob{Src: s.Path, Root: root, Rel: path.Join(folder, sr.Archive), Opts: aopts, Verify: cfg.VerifyAfterBackup,

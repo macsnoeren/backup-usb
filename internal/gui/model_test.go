@@ -299,3 +299,26 @@ func TestScreenshotModeOnlyInTestBuild(t *testing.T) {
 		}
 	}
 }
+
+// Progress moves the line and the bar only: redrawing the rest of the
+// window for every step made it flicker.
+func TestChangedByProgress(t *testing.T) {
+	m := NewModel(msg.EN, time.Now)
+	m.SetStatus(ScreenStatus())
+	busy := m.Apply(Event{Event: "state", State: "backup", Tag: "Data", Index: 1, Count: 2})
+	v1 := m.Apply(Event{Event: "progress", Tag: "Data", Pct: 1})
+	v2 := m.Apply(Event{Event: "progress", Tag: "Data", Pct: 2})
+	if got, want := changed(v1, v2), (viewChange{Detail: true, Progress: true}); got != want {
+		t.Errorf("progress: %+v", got)
+	}
+	if got := changed(v2, v2); got != (viewChange{}) {
+		t.Errorf("same view: %+v", got)
+	}
+	if got := changed(View{}, busy); !got.Headline || !got.Detail || !got.Footer || !got.Action || !got.Progress {
+		t.Errorf("first view: %+v", got)
+	}
+	done := m.Apply(Event{Event: "result", Report: []byte(`{"status":"ok","disk":"BACKUP1"}`)})
+	if got := changed(v2, done); !got.Title || !got.Card || !got.Headline || !got.Action || !got.Progress {
+		t.Errorf("done: %+v", got)
+	}
+}

@@ -20,6 +20,7 @@ package gui
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -93,6 +94,23 @@ type View struct {
 	Button   Button
 	// Details is the text behind the Details button.
 	Details string
+}
+
+// viewChange says which parts of the window differ between two views.
+type viewChange struct{ Title, Card, Headline, Detail, Footer, Action, Progress bool }
+
+// changed compares two views, so that progress only redraws the line and
+// the bar that moved and the rest of the window stays still.
+func changed(old, v View) viewChange {
+	return viewChange{
+		Title:    old.Color != v.Color,
+		Card:     toneOf(old) != toneOf(v) || glyphFor(old.State) != glyphFor(v.State),
+		Headline: old.Headline != v.Headline,
+		Detail:   old.Detail != v.Detail,
+		Footer:   old.Footer != v.Footer || !slices.Equal(old.Items, v.Items),
+		Action:   old.Button != v.Button,
+		Progress: old.Progress != v.Progress || old.State != v.State || old.Color != v.Color,
+	}
 }
 
 // FooterItem is one card under the status card.
