@@ -476,7 +476,7 @@ the next download removes the setups of other versions and a stale `.part`.
 
 ## 9. Building and testing
 
-Go 1.26.9 or newer (older versions have holes in `os.Root`, which keeps
+Go 1.26.12 or newer (older versions have holes in `os.Root`, which keeps
 restores and deletions inside their folder), no cgo, no Docker:
 
 ```

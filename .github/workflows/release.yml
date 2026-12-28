@@ -60,7 +60,7 @@ jobs:
       tag: ${{ steps.plan.outputs.tag }}
       notes: ${{ steps.plan.outputs.notes }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.COMMIT }}
       - name: Is there something to release?
@@ -79,7 +79,7 @@ jobs:
         env:
           TAG: ${{ steps.plan.outputs.tag }}
         run: sh scripts/release-notes.sh "$TAG" > release-notes.md
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: steps.plan.outputs.release == 'true' || steps.plan.outputs.notes == 'true'
         with:
           name: release-notes
@@ -93,7 +93,7 @@ jobs:
     permissions:
       contents: write # change the text of the release
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: release-notes
       - name: Fill in the text of the release
@@ -124,11 +124,11 @@ jobs:
       contents: write # create the tag and the release
       id-token: write # keyless signing of SHA256SUMS with cosign
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.COMMIT }}
           fetch-depth: 0
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version: stable # the newest security fixes, as in ci.yml
       - name: Install tools
@@ -136,7 +136,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y nsis osslsigncode
       - uses: sigstore/cosign-installer@v3
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: release-notes
           path: ${{ runner.temp }}

@@ -3,12 +3,12 @@ module github.com/macsnoeren/backup-usb
 go 1.26.12
 
 require (
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	github.com/rodrigocfd/windigo v0.2.7
 )
 
 require (
 	filippo.io/hpke v0.4.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 )

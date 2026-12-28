@@ -202,6 +202,7 @@ Gevraagd door de eigenaar na de eerste dag in gebruik (2026-12-28).
 - [x] **T18.3 Map of hele back-up herstellen** Keuze *aangevinkt*, *deze map* of *de hele back-up*; één knop voor een zelfgekozen plek (de knop voor het bureaublad vervalt); venster met voortgang en Annuleren; de uitslag noemt ook wat niet of onder een andere naam is teruggezet. *Klaar als:* tabeltests; annuleren laat geen `.part` achter.
 - [x] **T18.4 Leesbaar pad** Padknoppen zo breed als hun tekst; past het niet, dan vallen de middelste mappen weg achter "…". *Klaar als:* tabeltest dat elke tekst past; de lijst toont de naam binnen de map.
 - [x] **T18.5 Schijvenlijst volgt de USB-poort** De lijst in stap 4 van de eerste installatie en op de pagina Schijven werd alleen bij het openen gevuld; hij ververst nu na insteken en verwijderen (`WM_DEVICECHANGE`), op de achtergrond. *Klaar als:* tabeltest dat de keuze en een getypte naam blijven staan, en dat de keuze vervalt als een andere schijf dezelfde letter krijgt. Uit de review: vlak voor het registreren opnieuw kijken, en `enroll` laat een stationsletter voorgaan op een label.
+- [x] **T18.6 Afhankelijkheden bijgewerkt** `filippo.io/age` 1.4.0, `golang.org/x/crypto` 0.62.0, `golang.org/x/sys` 0.51.0 en de nieuwste hoofdversies van de GitHub Actions; `CLAUDE.md` vraagt een groene CI op de branch vóór een push naar `main`. *Klaar als:* een back-up en een kluis van age 1.3.2 gaan open met de nieuwe versie (vaste testbestanden in `testdata/old`).
 
 ## Open punten
 
@@ -209,6 +210,7 @@ Claude Code schrijft hier vragen of afwijkingen van het ontwerp die tijdens de b
 
 - **T17.14 – menubalk in donker thema (2026-12-22):** de menubalk (File, Help) van het statusvenster blijft wit in het donkere thema. Windows heeft geen gedocumenteerde API om een menubalk donker te maken (alleen ongedocumenteerde uxtheme-ordinalen). Voorstel: accepteren, of de menubalk vervangen door de knoppen die er al zijn (tandwiel, vraagteken) en het menu bij de klok. Keuze aan de eigenaar.
 
+- **cosign 3 (2026-12-28, nog niet gedaan):** `cosign-installer` staat op v3 (cosign 2). Versie 3 van cosign ondertekent alleen met `--bundle`; dat verandert de bestanden bij een release (`SHA256SUMS.sig` en `.pem`) en de controle-instructie. Een eigen taak waard, niet dringend. windigo heeft na 0.2.7 nog geen nieuwe uitgave.
 - **T0.1 – modulepad (besluit, graag bevestigen):** `github.com/macsnoeren/backup-usb`, gelijk aan de GitHub-remote (het ontwerp noemt `usb-backup`). De binaries heten wel `usb-backup-cli` en `usb-backup`.
 - **T0.1 – versie (kleine afwijking):** `main.go` bevat naast `os.Exit(cli.Run(...))` ook `cli.Version = version`, omdat het ontwerp `-X main.version` voorschrijft en de versie anders niet bij `internal/cli` komt.
 - **T0.1 – documenten verplaatst:** `CLAUDE.md.md` → `CLAUDE.md`, het ontwerp → `docs/DESIGN.md`, de takenlijst → `docs/tasks.md`, zoals CLAUDE.md verwacht.

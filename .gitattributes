@@ -11,3 +11,4 @@
 *.key  -text
 *.seed -text
 internal/crypt/testdata/** -text
+internal/vault/testdata/** -text

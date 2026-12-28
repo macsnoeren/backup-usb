@@ -141,7 +141,7 @@ func mustExtract(t *testing.T, data []byte) []byte {
 
 func FuzzParseHeader(f *testing.F) {
 	var buf bytes.Buffer
-	x, _ := age.GenerateX25519Identity()
+	x, _ := age.GenerateX25519Identity() //nolint:staticcheck // an old kind of key, on purpose
 	w, _ := age.Encrypt(&buf, x.Recipient())
 	w.Close()
 	f.Add(buf.Bytes())

@@ -131,7 +131,7 @@ func TestDecryptWithEitherKey(t *testing.T) {
 }
 
 func TestMixedRecipientsRefused(t *testing.T) {
-	x, _ := age.GenerateX25519Identity()
+	x, _ := age.GenerateX25519Identity() //nolint:staticcheck // an old kind of key, on purpose
 	root, _ := os.OpenRoot(t.TempDir())
 	defer root.Close()
 	_, err := WriteEncrypted(context.Background(), source(t), root, "Data.zip.age", append(recipients(t), x.Recipient()), archive.Options{})

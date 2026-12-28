@@ -29,8 +29,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
       - name: Install tools
@@ -64,8 +64,8 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
       - name: Build for Windows (amd64, arm64)
@@ -102,7 +102,7 @@ jobs:
           rpm -qlp dist/usb-backup-*.x86_64.rpm | grep -q '^/usr/share/doc/usb-backup/manual.html$'
           tar -tzf dist/usb-backup-*-linux-amd64.tar.gz | grep -q '/manual.html$'
           rpm -qlp dist/*x86_64.rpm | grep -qx /usr/bin/usb-backup-cli
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -117,8 +117,8 @@ jobs:
     # without progress; this is the backstop.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
       - name: Make the screenshots
@@ -128,7 +128,7 @@ jobs:
         shell: bash
         run: |
           for f in docs/manual/img/*.png; do test -s "dist/screenshots/$(basename "$f")" || { echo "missing $(basename "$f")"; exit 1; }; done
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: screenshots
           path: dist/screenshots/*.png
@@ -137,8 +137,8 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
       - run: go install golang.org/x/vuln/cmd/govulncheck@latest

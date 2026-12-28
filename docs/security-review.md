@@ -308,3 +308,14 @@ disk *Register* writes to.
 | 6 | The look in the background uses no password and does not extend the operator session; late and stale answers are dropped; the lists are only touched on the window thread; labels are only shown. | checked | — |
 
 The window was compiled for Windows, not run (see `handmatige-tests.md`, T18.5).
+
+## T18.6: age 1.4.0, x/crypto 0.62.0, x/sys 0.51.0 (self-review)
+
+Read: the difference between age 1.3.2 and 1.4.0 in the packages the program
+uses (`age.go`, `scrypt.go`, `internal/format`, `internal/stream`).
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| 1 | The file format of hybrid keys and scrypt is unchanged. New: at most 1024 recipients when writing, a `postquantum` label for scrypt, no decrypting in place. | checked | Tests `TestOldBackupsOpen` and `TestOldVaultOpens` with files written by 1.3.2; a whole backup of the old program was verified, restored (vault and break-glass key) and re-wrapped with the new one, and the old program restored a new backup. |
+| 2 | 1.4.0 warns about X25519 keys without post-quantum protection. The program makes and accepts only hybrid keys. | checked | `keys init` uses `GenerateHybridIdentity`; test `TestMixedRecipientsRefused`. |
+| 3 | govulncheck finds nothing, before and after. | checked | — |

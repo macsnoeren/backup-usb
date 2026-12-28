@@ -185,3 +185,27 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// A vault made with an older version of the age module must open for ever;
+// see TestOldBackupsOpen in internal/crypt.
+func TestOldVaultOpens(t *testing.T) {
+	data, err := os.ReadFile("testdata/old/age-1.3.2.vault")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "recovery.vault")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	v, err := Open(path, pw("correct horse battery"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	if k := v.Active(); k == nil || k.Fingerprint != Fingerprint(testutil.TestRecipient(t, "operational")) {
+		t.Errorf("key %+v", k)
+	}
+	if ids, err := v.Identities(); err != nil || len(ids) != 1 {
+		t.Errorf("%d identities, %v", len(ids), err)
+	}
+}
