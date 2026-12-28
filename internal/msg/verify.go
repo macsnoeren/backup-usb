@@ -49,6 +49,7 @@ func init() {
 		"err.notInBackup":  {EN: "%s is not in this backup", NL: "%s staat niet in deze back-up"},
 		"restore.done":     {EN: "Restored %d files (%s) from %s %s %s to %s.", NL: "%d bestanden (%s) teruggezet uit %s %s %s naar %s."},
 		"restore.renamed":  {EN: "  %s already existed, restored as %s", NL: "  %s bestond al, teruggezet als %s"},
+		"restore.failed":   {EN: "  damaged: %s", NL: "  beschadigd: %s"},
 		"restore.skipped":  {EN: "  skipped %s (%s)", NL: "  overgeslagen: %s (%s)"},
 	})
 }

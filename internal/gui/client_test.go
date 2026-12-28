@@ -64,6 +64,14 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	case "real":
 		os.Exit(cli.Run(os.Args, os.Stdin, os.Stdout, os.Stderr))
+	case "long": // one line over the limit of the reader
+		chunk := strings.Repeat("x", 1<<20)
+		fmt.Print(`{"event":"result","output":"`)
+		for i := 0; i < 70; i++ {
+			fmt.Print(chunk)
+		}
+		fmt.Println(`"}`)
+		os.Exit(0)
 	case "crash":
 		fmt.Println(`{"event":"state","state":"backup"}`)
 		os.Exit(2)
@@ -118,6 +126,30 @@ func TestStreamJob(t *testing.T) {
 	}
 	if r := j.Wait(); r.Event != "result" || r.Code != 0 || !strings.Contains(string(r.Report), "ok") {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// A result that is too long must end in an error, not in a CLI that waits
+// for ever to write the rest.
+func TestStreamTooLong(t *testing.T) {
+	j, err := fakeCLI(t, "long").Start(context.Background(), nil, "restore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan Event, 1)
+	go func() {
+		for range j.Events {
+		}
+		done <- j.Wait()
+	}()
+	select {
+	case r := <-done:
+		if r.Event != "error" {
+			t.Fatalf("event %q", r.Event)
+		}
+	case <-time.After(30 * time.Second):
+		j.Kill()
+		t.Fatal("the CLI hangs")
 	}
 }
 

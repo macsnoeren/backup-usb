@@ -46,6 +46,7 @@ import (
 type operator struct {
 	main    *mainWindow
 	session *Session
+	busy    bool // follow runs: the session does not expire meanwhile
 }
 
 func (o *operator) t(key string, args ...any) string { return o.main.p.T(key, args...) }
@@ -58,6 +59,97 @@ func (o *operator) call(args ...string) Event {
 	}
 	defer clear(pw)
 	return o.main.cli.Call(context.Background(), [][]byte{pw}, args...)
+}
+
+// The window of a long command: its timer moves the bar while there is no
+// percentage yet. A command that does not stop within stopWait after
+// Cancel is ended.
+const (
+	timerFollow = 11
+	followMs    = 125
+	stopWait    = 30 * time.Second
+)
+
+// follow is call for a command that can take long: it shows the progress
+// in a small window with Cancel, and returns when the command has ended.
+func (o *operator) follow(parent ui.Parent, args ...string) Event {
+	pw := o.session.Password()
+	if pw == nil {
+		return Event{Event: "error", Code: 13, Message: o.t("gui.loginWrong")}
+	}
+	job, err := o.main.cli.Start(context.Background(), pw, args...)
+	clear(pw)
+	if err != nil {
+		return Event{Event: "error", Code: -1, Message: err.Error()}
+	}
+	m, th := newModalThemed(parent, o.t("gui.title"), 420, 116)
+	cancel := cancelButton(m, o.t("gui.btn.cancel"), 310, 76, 90)
+	text := label(m, o.t("gui.restoring"), 20, 16, 380, 20)
+	x, y := ui.Dpi(20, 46)
+	w, h := ui.Dpi(380, 10)
+	bar := newProgress(m, th, Rect{x, y, w, h}, o.t("gui.progress"))
+	// A restore that runs is not an operator who walked away.
+	o.busy = true
+	defer func() { o.busy = false; o.session.Touch() }()
+	ended, stopping := false, false
+	var stopAt time.Time
+	stop := func() {
+		if ended || stopping {
+			return
+		}
+		stopping, stopAt = true, time.Now().Add(stopWait)
+		cancel.Hwnd().EnableWindow(false)
+		_ = text.Hwnd().SetWindowText(o.t("gui.stopping"))
+		job.Cancel()
+	}
+	m.On().WmCreate(func(ui.WmCreate) int {
+		bar.set(View{State: StateBusy})
+		_ = m.Hwnd().SetTimer(timerFollow, followMs)
+		go func() {
+			for e := range job.Events {
+				if e.Event != "progress" {
+					continue
+				}
+				e := e
+				m.UiThread(func() {
+					bar.set(View{State: StateBusy, Progress: e.Pct})
+					if !stopping {
+						_ = text.Hwnd().SetWindowText(o.t("gui.restoringOf", app.HumanBytes(e.Done), app.HumanBytes(e.Total)))
+					}
+				})
+			}
+			m.UiThread(func() {
+				ended = true
+				// Posted, not sent: the window's own message loop has to
+				// see it to end.
+				_ = m.Hwnd().PostMessage(co.WM_CLOSE, 0, 0)
+			})
+		}()
+		return 0
+	})
+	m.On().WmTimer(timerFollow, func() {
+		bar.tick()
+		if stopping && !ended && time.Now().After(stopAt) {
+			job.Kill()
+		}
+	})
+	cancel.On().BnClicked(stop)
+	m.On().WmClose(func() {
+		if !ended {
+			stop()
+			return
+		}
+		// This handler replaces windigo's own, which enables the owner again.
+		if owner, err := m.Hwnd().GetWindow(co.GW_OWNER); err == nil {
+			owner.EnableWindow(true)
+		}
+		_ = m.Hwnd().DestroyWindow()
+	})
+	m.ShowModal()
+	if !ended { // the window went away with its owner
+		job.Cancel()
+	}
+	return job.Wait()
 }
 
 // plain runs a CLI command without a password.
@@ -681,9 +773,14 @@ func (o *operator) restore(pg *settingsPage) {
 	find := buttonAt(m, o.t("gui.search"), r.Find)
 	files := listViewAt(m, r.Files, o.t("gui.files"), o.t("gui.size"), o.t("gui.modified"))
 	note := staticAt(m, "", r.Note)
-	toOrig := buttonAt(m, o.t("gui.restoreOriginal"), r.Original)
+	staticAt(m, o.t("gui.restoreWhat"), r.ScopeLabel)
+	var scopes []string
+	for _, k := range ScopeKeys {
+		scopes = append(scopes, o.t(k))
+	}
+	scope := comboAt(m, r.Scope, scopes...)
 	toDir := buttonAt(m, o.t("gui.restoreTo"), r.ToFolder)
-	toDesktop := buttonAt(m, o.t("gui.restoreDesktop"), r.Desktop)
+	toOrig := buttonAt(m, o.t("gui.restoreOriginal"), r.Original)
 
 	var cur struct{ week, tag, path string }
 	var entries []app.ListEntry           // what the files list was loaded with
@@ -800,7 +897,7 @@ func (o *operator) restore(pg *settingsPage) {
 		showFiles()
 	}
 	m.On().WmCreate(func(_ ui.WmCreate) int {
-		showDropDowns(source)
+		showDropDowns(source, scope)
 		files.SetExtendedStyle(true, co.LVS_EX_CHECKBOXES)
 		for i, w := range fileColumns(r.Files.W, dpi) {
 			files.Col(i).SetWidth(w)
@@ -857,45 +954,66 @@ func (o *operator) restore(pg *settingsPage) {
 		}
 		showFiles("--search", strings.TrimSpace(search.Text()))
 	})
-	selected := func() []string {
+	rows := func() []ListItem {
 		var items []ListItem
 		for _, it := range files.Items() {
 			items = append(items, ListItem{Path: strings.TrimSuffix(it.Text(0), "/"), Dir: strings.HasSuffix(it.Text(0), "/"), Checked: listChecked(files, it.Index()), Selected: it.IsSelected()})
 		}
-		return Selection(items)
+		return items
 	}
-	// doRestore asks where to only when something is ticked or chosen; a
+	// doRestore asks where to only when there is something to restore; a
 	// question that is cancelled restores nothing.
-	doRestore := func(where func() (dest []string, ok bool)) {
-		sel := selected()
-		if len(sel) == 0 {
+	doRestore := func(where func(sc RestoreScope, items []ListItem) (dest []string, ok bool)) {
+		o.session.Touch()
+		if cur.tag == "" {
+			toast(m, o.t("gui.title"), o.t("gui.openBackupFirst"), ToastWarning)
+			return
+		}
+		sc, items := RestoreScope(max(scope.SelectedIndex(), 0)), rows()
+		what, ok := RestoreFiles(sc, cur.path, items)
+		if !ok {
 			toast(m, o.t("gui.title"), o.t("gui.selectFiles"), ToastWarning)
 			return
 		}
-		dest, ok := where()
+		dest, ok := where(sc, items)
 		if !ok {
 			return
 		}
 		args := append([]string{"restore", "--week", cur.week, "--tag", cur.tag}, fromCopy()...)
-		for _, f := range sel {
-			args = append(args, "--file", f)
-		}
-		ev := o.call(append(args, dest...)...)
-		if !o.report(m, ev, "") {
+		ev := o.follow(pg.win, append(append(args, what...), dest...)...)
+		if ev.Event == "error" && ev.Key == "err.cancelled" {
+			toast(m, o.t("gui.title"), o.t("gui.restoreStopped"), ToastWarning)
 			return
 		}
 		var rep app.RestoreReport
 		_ = json.Unmarshal(ev.Report, &rep)
-		if ans, _ := m.Hwnd().MessageBox(o.t("gui.restored", rep.Files, rep.Destination)+"\n\n"+o.t("gui.openFolder"), o.t("gui.title"), co.MB_YESNO|co.MB_ICONINFORMATION); ans == co.ID_YES {
+		// Damaged files are an error, but the others were restored; another
+		// error stopped the restore.
+		if !OnlyDamaged(ev, rep) && !o.report(m, ev, "") {
+			return
+		}
+		icon := co.MB_ICONINFORMATION
+		if rep.SkippedCount+rep.FailedCount > 0 {
+			icon = co.MB_ICONWARNING
+		}
+		if ans, _ := m.Hwnd().MessageBox(RestoredText(o.main.p, rep)+"\n\n"+o.t("gui.openFolder"), o.t("gui.title"), co.MB_YESNO|icon); ans == co.ID_YES {
 			_ = shellExecute("open", rep.Destination)
 		}
 	}
-	toOrig.On().BnClicked(func() { doRestore(func() ([]string, bool) { return []string{"--original"}, true }) })
 	toDir.On().BnClicked(func() {
-		doRestore(func() ([]string, bool) { return RestoreTo(pickFolder(uintptr(pg.win.Hwnd()), o.t("gui.restoreTo"))) })
+		doRestore(func(RestoreScope, []ListItem) ([]string, bool) {
+			return RestoreTo(pickFolder(uintptr(pg.win.Hwnd()), o.t("gui.restorePick")))
+		})
 	})
-	toDesktop.On().BnClicked(func() {
-		doRestore(func() ([]string, bool) { return RestoreTo(desktopRestored()) })
+	toOrig.On().BnClicked(func() {
+		doRestore(func(sc RestoreScope, items []ListItem) ([]string, bool) {
+			if AskOriginal(sc, items) {
+				if ans, _ := m.Hwnd().MessageBox(o.t("gui.restoreAskOriginal"), o.t("gui.title"), co.MB_YESNO|co.MB_ICONQUESTION); ans != co.ID_YES {
+					return nil, false
+				}
+			}
+			return []string{"--original"}, true
+		})
 	})
 	bg.On().BnClicked(func() {
 		file := fileDialog(uintptr(pg.win.Hwnd()), false, o.t("gui.testBreakglass"), "")

@@ -18,6 +18,7 @@
 package app
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -59,5 +60,16 @@ func TestProgressGateManyFiles(t *testing.T) {
 	}
 	if n != 101 {
 		t.Errorf("%d events for 100000 files", n)
+	}
+}
+
+func TestPercent(t *testing.T) {
+	for _, tc := range []struct {
+		done, total uint64
+		want        int
+	}{{0, 0, 100}, {0, 10, 0}, {1, 3, 33}, {10, 10, 100}, {11, 10, 100}, {math.MaxUint64 / 2, math.MaxUint64, 50}, {math.MaxUint64 - 1, math.MaxUint64, 100}} {
+		if got := percent(tc.done, tc.total); got != tc.want {
+			t.Errorf("%d of %d: %d", tc.done, tc.total, got)
+		}
 	}
 }

@@ -128,6 +128,64 @@ func TestJSONStreamCancel(t *testing.T) {
 	}
 }
 
+// Cancel during a restore stops it: no part file stays, and what was
+// restored before is whole.
+func TestJSONStreamCancelRestore(t *testing.T) {
+	w := newWorld(t)
+	w.enrollUnsigned("BACKUP1")
+	content := strings.Repeat("0123456789abcdef", 64<<10) // 1 MiB
+	for i := 0; i < 60; i++ {
+		testutil.WriteFile(t, w.srcDir, fmt.Sprintf("Data/many/f%02d.bin", i), content)
+	}
+	w.mustRun(0, "run")
+	to := t.TempDir()
+	pr, pw := io.Pipe()
+	env := w.env()
+	env.Stdin = pr
+	cw := &cancelWriter{pw: pw}
+	env.Stdout, env.Stderr = cw, io.Discard
+	code := env.Run([]string{"usb-backup-cli", "restore", "--tag", "Data", "--to", to, "--json-stream"})
+	pw.Close()
+	if code != 11 || !strings.Contains(cw.buf.String(), `"key":"err.cancelled"`) {
+		t.Fatalf("exit %d\n%s", code, cw.buf.String())
+	}
+	tree := testutil.Tree(t, to)
+	for name, got := range tree {
+		if strings.HasSuffix(name, ".part") {
+			t.Fatalf("part file left after cancel: %s", name)
+		}
+		if strings.HasPrefix(name, "many/") && strings.HasSuffix(name, ".bin") && got != content {
+			t.Fatalf("%s is not whole", name)
+		}
+	}
+	if len(tree) >= 60 {
+		t.Fatalf("not cancelled: %d files", len(tree))
+	}
+}
+
+// Restore reports bytes, also within one big file.
+func TestJSONStreamRestoreProgress(t *testing.T) {
+	w := newWorld(t)
+	w.enrollUnsigned("BACKUP1")
+	testutil.WriteFile(t, w.srcDir, "Data/one/big.bin", strings.Repeat("x", 3<<20))
+	w.mustRun(0, "run")
+	out, _ := w.mustRun(0, "restore", "--tag", "Data", "--file", "one", "--to", t.TempDir(), "--json-stream")
+	last, n := -1.0, 0
+	for _, l := range streamLines(t, out) {
+		if l["event"] != "progress" {
+			continue
+		}
+		pct, _ := l["pct"].(float64)
+		if n++; pct < last || l["total"].(float64) != 3<<20 {
+			t.Fatalf("progress %v after %v", l, last)
+		}
+		last = pct
+	}
+	if last != 100 || n < 10 || n > 102 {
+		t.Fatalf("%d progress lines, the last %v%%", n, last)
+	}
+}
+
 func TestJSONStreamPassword(t *testing.T) {
 	w := newWorld(t)
 	w.enrollUnsigned("BACKUP1")

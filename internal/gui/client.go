@@ -192,6 +192,9 @@ func (j *Job) read(r io.Reader, events chan<- Event) {
 		}
 		events <- e
 	}
+	// A line that is too long stops the scanner. Read on, or the CLI would
+	// wait for ever to write the rest.
+	_, _ = io.Copy(io.Discard, r)
 	err := j.cmd.Wait()
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -210,6 +213,9 @@ func (j *Job) read(r io.Reader, events chan<- Event) {
 func (j *Job) Cancel() {
 	_, _ = io.WriteString(j.stdin, "{\"cancel\":true}\n")
 }
+
+// Kill ends the CLI at once, when it does not react to Cancel.
+func (j *Job) Kill() { _ = j.cmd.Process.Kill() }
 
 // Wait waits for the end and returns the result or error event.
 func (j *Job) Wait() Event {

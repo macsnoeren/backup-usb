@@ -86,6 +86,9 @@ func cmdRestore(c *ctx, args []string) error {
 		_ = app.RecordBreakglassTest(c.configDir(), cfg, c.env.Now())
 	}
 	if *asJSON && rep != nil {
+		if c.stream != nil {
+			rep.Trim() // the window reads the report as one line
+		}
 		if jerr := writeJSON(c.env.Stdout, rep); jerr != nil {
 			return jerr
 		}
@@ -94,7 +97,7 @@ func cmdRestore(c *ctx, args []string) error {
 		}
 		return nil
 	}
-	if err != nil {
+	if err != nil && (rep == nil || rep.FailedCount == 0) {
 		return err
 	}
 	if !rep.FromIndex {
@@ -106,6 +109,15 @@ func cmdRestore(c *ctx, args []string) error {
 	}
 	for _, s := range rep.Skipped {
 		fmt.Fprintln(c.env.Stdout, c.p.T("restore.skipped", s.Path, s.Reason))
+	}
+	for _, s := range rep.Failed {
+		fmt.Fprintln(c.env.Stderr, c.p.T("restore.failed", s.Reason))
+	}
+	if err != nil && app.KindOf(err) != app.KindVerify && app.KindOf(err) != app.KindDecrypt {
+		return err // stopped after damaged files
+	}
+	if err != nil {
+		return quietErr{err} // printed above
 	}
 	return nil
 }

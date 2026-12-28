@@ -190,15 +190,25 @@ usb-backup-cli status                 # also shows the copy
 Gear, vault password, **Browse and restore**. At the top left, choose
 **USB disk** or **Local copy** and double-click a backup. The tree below it
 shows the folders; click one and the list on the right follows, with the
-path as crumbs above it. **Search** finds a name in the whole backup. Tick
-the files or folders you want (or select them) and choose where they go.
+path as crumbs above it. **Search** finds a name in the whole backup. After
+**Restore**, choose how much you want:
+
+- **What is ticked**: the files and folders you ticked (or selected).
+- **The open folder, with everything in it**.
+- **The whole backup of this source**.
+
+Then choose where it goes.
 
 ![Browse and restore](img/settings-restore.png)
 
+- **Restore to a folder…**: a folder you choose, for example an empty one to
+  test your backup.
 - **Restore to original place**: an existing file is never overwritten; the
   restored one is called `name (restored 2026-11-22).ext`.
-- **Save in…**: a folder you choose.
-- **To Restored on the desktop**: the folder `Desktop\Restored`.
+
+A window shows the progress. **Cancel** stops; the files restored until then
+are complete. At the end you see how many files were restored and which ones
+were not.
 
 In a OneDrive folder, files that are only online are downloaded first, so
 restoring from the local copy can take a while.

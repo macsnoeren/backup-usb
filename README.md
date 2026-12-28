@@ -278,14 +278,20 @@ What exactly happens:
 Gear → log in → **Browse and restore**. Double-click a backup on the left;
 the folder tree below it shows the source and its folders, the list on the
 right the chosen folder, with the path as crumbs above it (**Search** finds
-names in the whole backup). Tick the files or folders you want, or select
-them (Ctrl/Shift-click), and choose:
+names in the whole backup). Choose after **Restore** how much you want: **What is
+ticked** (or selected with Ctrl/Shift-click), **The open folder, with
+everything in it**, or **The whole backup of this source**. Then choose where
+it goes:
 
+- **Restore to a folder…**: a folder you choose; *Cancel* restores nothing.
 - **Restore to original place**: existing files are **never** overwritten;
   a restored copy of an existing file is called
   `name (restored 2026-11-22).ext`.
-- **Save in…**: a folder you choose; *Cancel* restores nothing.
-- **To Restored on the desktop**: the folder `Desktop\Restored`.
+
+A window shows the progress; *Cancel* stops, and what was restored until then
+is complete. To test your backup, restore the whole backup to an empty folder
+now and then: the program checks every file and says what it could not
+restore.
 
 ### With the command line
 

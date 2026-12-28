@@ -38,6 +38,7 @@ import (
 	"github.com/macsnoeren/backup-usb/internal/archive"
 	"github.com/macsnoeren/backup-usb/internal/config"
 	"github.com/macsnoeren/backup-usb/internal/fsx"
+	"github.com/macsnoeren/backup-usb/internal/msg"
 )
 
 // RestoreOptions are the flags of the restore command.
@@ -75,7 +76,14 @@ type RestoreReport struct {
 	Bytes       uint64            `json:"bytes"`
 	Renamed     []Renamed         `json:"renamed,omitempty"`
 	Skipped     []archive.Skipped `json:"skipped,omitempty"`
-	FromIndex   bool              `json:"fromIndex"`
+	// Failed are files that are damaged in the backup: they were not kept,
+	// the others were restored.
+	Failed []archive.Skipped `json:"failed,omitempty"`
+	// The counts stay right when Trim shortens the lists.
+	RenamedCount int  `json:"renamedCount,omitempty"`
+	SkippedCount int  `json:"skippedCount,omitempty"`
+	FailedCount  int  `json:"failedCount,omitempty"`
+	FromIndex    bool `json:"fromIndex"`
 	// Decrypted is set when the archive was encrypted.
 	Decrypted bool `json:"decrypted"`
 }
@@ -133,11 +141,26 @@ func Restore(ctx context.Context, deps *Deps, cfg *config.Config, opts RestoreOp
 	rep := &RestoreReport{Disk: d.diskOf(f.Rel), Period: f.Period.Label(), Tag: src.index.Tag, Destination: dest, FromIndex: src.fromIndex, Decrypted: src.encrypted}
 	day := deps.Now().Format("2006-01-02")
 	var dirTimes []archive.Entry
-	for i, e := range entries {
+	var total, done uint64
+	for _, e := range entries {
+		if !e.Dir {
+			total += e.Size
+		}
+	}
+	gate := progressGate{now: deps.Now}
+	progress := func(n uint64) {
+		done += n
+		if pct := percent(done, total); gate.pass(pct) {
+			deps.emit(Event{Event: "progress", Tag: rep.Tag, Pct: pct, Done: done, Total: total})
+		}
+	}
+	progress(0)
+	defer rep.count()
+	var damaged error // the first damaged file
+	for _, e := range entries {
 		if err := ctx.Err(); err != nil {
 			return rep, Errorf(KindIO, err, "err.cancelled")
 		}
-		deps.emit(Event{Event: "progress", Tag: rep.Tag, Pct: (i + 1) * 100 / len(entries)})
 		rel, err := fsx.SafeRel(e.Path)
 		if err != nil {
 			rep.Skipped = append(rep.Skipped, archive.Skipped{Path: e.Path, Reason: "name cannot be restored on this system"})
@@ -168,8 +191,18 @@ func Restore(ctx context.Context, deps *Deps, cfg *config.Config, opts RestoreOp
 		if err != nil {
 			return rep, Errorf(KindIO, err, "err.restoreWrite", rel)
 		}
-		if err := restoreFile(ctx, root, src, e, final); err != nil {
-			return rep, err
+		if err := restoreFile(ctx, root, src, e, final, progress); err != nil {
+			// One damaged file does not cost the others. Anything else
+			// (cancelled, disk full, disk gone) would fail for all of them.
+			if k := KindOf(err); k != KindVerify && k != KindDecrypt {
+				return rep, err
+			}
+			deps.Log.Error("file not restored", "err", err)
+			rep.Failed = append(rep.Failed, archive.Skipped{Path: e.Path, Reason: errorText(msg.Printer{Lang: deps.Lang}, err)})
+			if damaged == nil {
+				damaged = err
+			}
+			continue
 		}
 		if final != rel {
 			rep.Renamed = append(rep.Renamed, Renamed{Path: rel, As: final})
@@ -184,8 +217,38 @@ func Restore(ctx context.Context, deps *Deps, cfg *config.Config, opts RestoreOp
 			_ = root.Chtimes(rel, e.Modified, e.Modified)
 		}
 	}
-	deps.Log.Info("restored", "disk", rep.Disk, "period", rep.Period, "tag", rep.Tag, "files", rep.Files)
-	return rep, nil
+	deps.Log.Info("restored", "disk", rep.Disk, "period", rep.Period, "tag", rep.Tag, "files", rep.Files, "failed", len(rep.Failed))
+	return rep, damaged
+}
+
+// count fills in the counts of the lists.
+func (r *RestoreReport) count() {
+	r.RenamedCount, r.SkippedCount, r.FailedCount = len(r.Renamed), len(r.Skipped), len(r.Failed)
+}
+
+// Limits of the lists in a trimmed report.
+const (
+	trimItems = 1000
+	trimBytes = 1 << 20
+)
+
+// Trim shortens the lists for a reader that takes the report as one line;
+// the paths come from the disk and can be many and long.
+func (r *RestoreReport) Trim() {
+	left := trimBytes
+	fit := func(n int, size func(i int) int) int {
+		for i := range min(n, trimItems) {
+			if left -= size(i); left < 0 {
+				return i
+			}
+		}
+		return min(n, trimItems)
+	}
+	skipped := func(l []archive.Skipped) []archive.Skipped {
+		return l[:fit(len(l), func(i int) int { return len(l[i].Path) + len(l[i].Reason) })]
+	}
+	r.Failed, r.Skipped = skipped(r.Failed), skipped(r.Skipped)
+	r.Renamed = r.Renamed[:fit(len(r.Renamed), func(i int) int { return len(r.Renamed[i].Path) + len(r.Renamed[i].As) })]
 }
 
 // selectEntries returns the entries for the requested paths (a file, or a
@@ -195,14 +258,18 @@ func selectEntries(all []archive.Entry, files []string) ([]archive.Entry, error)
 		return all, nil
 	}
 	var out []archive.Entry
+	taken := make([]bool, len(all)) // a file and its folder may both be asked for
 	for _, f := range files {
 		want := strings.Trim(strings.ReplaceAll(f, `\`, "/"), "/")
 		n := 0
-		for _, e := range all {
+		for i, e := range all {
 			p := strings.TrimSuffix(e.Path, "/")
 			if p == want || strings.HasPrefix(p, want+"/") {
-				out = append(out, e)
 				n++
+				if !taken[i] {
+					taken[i] = true
+					out = append(out, e)
+				}
 			}
 		}
 		if n == 0 {
@@ -239,9 +306,24 @@ func freeName(root *os.Root, rel, day string) (string, error) {
 	return "", fmt.Errorf("no free name for %s", rel)
 }
 
+// errWriter remembers the error of the writer behind it, to tell it from
+// a read error after io.Copy.
+type errWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (e *errWriter) Write(p []byte) (int, error) {
+	n, err := e.w.Write(p)
+	if err != nil {
+		e.err = err
+	}
+	return n, err
+}
+
 // restoreFile writes one file to a temporary name, checks its SHA-256 and
 // gives it its final name.
-func restoreFile(ctx context.Context, root *os.Root, src *openedSource, e archive.Entry, final string) error {
+func restoreFile(ctx context.Context, root *os.Root, src *openedSource, e archive.Entry, final string, progress func(n uint64)) error {
 	rnd := make([]byte, 6)
 	if _, err := rand.Read(rnd); err != nil {
 		return Errorf(KindIO, err, "err.restoreWrite", final)
@@ -264,11 +346,18 @@ func restoreFile(ctx context.Context, root *os.Root, src *openedSource, e archiv
 	}
 	h := sha256.New()
 	lr := &io.LimitedReader{R: rc, N: int64(min(e.Size, 1<<62)) + 1}
-	n, err := io.Copy(io.MultiWriter(out, h), ctxReader{ctx, lr})
+	dst := &errWriter{w: out}
+	n, err := io.Copy(io.MultiWriter(dst, h, progressWriter(progress)), ctxReader{ctx, lr})
 	_ = rc.Close()
 	if err != nil {
+		if dst.err != nil { // the destination, for example a full disk
+			return Errorf(KindIO, dst.err, "err.restoreWrite", final)
+		}
 		if KindOf(err) == KindIO && ctx.Err() != nil {
 			return Errorf(KindIO, err, "err.cancelled")
+		}
+		if pe := (*fs.PathError)(nil); errors.As(err, &pe) { // the backup disk itself
+			return Errorf(KindIO, err, "err.read")
 		}
 		return Errorf(KindDecrypt, err, "err.decrypt", e.Path)
 	}

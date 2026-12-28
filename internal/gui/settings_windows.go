@@ -99,7 +99,7 @@ func newSettingsWindow(o *operator, start Page) *settingsWindow {
 		return 0
 	})
 	m.On().WmTimer(timerOperator, func() {
-		if o.session.Expired() {
+		if !o.busy && o.session.Expired() {
 			_ = m.Hwnd().KillTimer(timerOperator)
 			closeModal(m)
 		}

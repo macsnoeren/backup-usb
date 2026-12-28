@@ -405,8 +405,9 @@ In het venster kun je door alle back-ups op de aangesloten schijf bladeren en lo
 1. **De operator kiest Bestand terugzetten via het tandwiel; gewone gebruikers zien deze knop niet**.
 2. Wachtwoord van de vault invullen. In nood kan in plaats daarvan de break-glass-sleutel gekozen, geplakt of als QR-code ingescand worden.
 3. Links een lijst met weken ("week 47, 2026") en per week de bronmappen; rechts een mappenboom met naam, grootte en wijzigingsdatum, plus een zoekveld.
-4. Bestanden of mappen aanvinken en kiezen: **Terugzetten naar oorspronkelijke plek** (bestaande bestanden krijgen een andere naam, nooit overschrijven zonder vraag) of **Opslaan in…** een gekozen map, standaard `Bureaublad\Hersteld`.
-5. Na afloop: aantal teruggezette bestanden en een knop om de map te openen.
+4. Kiezen hoeveel: **wat is aangevinkt**, **de geopende map met alles erin** of **de hele back-up van deze bron**. En waarheen: **Herstellen naar een map…** (altijd zelf gekozen, geen standaardmap; besluit van de eigenaar, 2026-12-28) of **Terugzetten op de oude plek** (bestaande bestanden worden nooit overschreven, de teruggezette krijgen een andere naam; bij een hele map vraagt het programma eerst of dat de bedoeling is).
+5. Een venster toont de voortgang in bytes, met Annuleren. De sessie van de operator verloopt niet zolang het herstel loopt.
+6. Na afloop: aantal teruggezette bestanden, wat is overgeslagen of een andere naam kreeg, en de vraag om de map te openen.
 
 ### Index per bronmap
 
@@ -414,7 +415,7 @@ Om te bladeren zonder een hele zip van gigabytes te ontsleutelen, schrijft de ba
 
 - **Bladeren:** alleen de index wordt ontsleuteld; dat duurt een seconde, ook bij grote back-ups. Een map toont de grootte en het aantal bestanden van alles erin.
 - **Een bestand terugzetten:** de zip wordt als stroom ontsleuteld tot het gevraagde bestand en daar gestopt. Een bestand achteraan een grote zip kost dus even; de voortgangsbalk toont dat.
-- **Controle:** elk teruggezet bestand wordt vergeleken met de SHA-256 uit de index.
+- **Controle:** elk teruggezet bestand wordt vergeleken met de SHA-256 uit de index. Een beschadigd bestand wordt niet bewaard en komt in de uitslag; de andere bestanden worden wel teruggezet en de exitcode is 12 of 13. Een volle of verdwenen schijf stopt het herstel wel.
 - **Index kwijt of beschadigd:** dan valt het scherm terug op de zip zelf door alles te ontsleutelen, en meldt dat dit langer duurt.
 
 Zonder versleuteling werkt alles hetzelfde, maar dan zonder sleutelvraag en met directe toegang tot de zip.

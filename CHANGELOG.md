@@ -12,6 +12,22 @@ without a section here and uses the section as the release notes.
 
 ## Unreleased
 
+### Added
+
+- Browse and restore can restore the open folder or the whole backup of a
+  source, besides what is ticked. A window shows the progress, with Cancel;
+  the result also names files that were skipped or got another name.
+
+### Changed
+
+- One button, *Restore to a folder…*, replaces *Save in…* and *To Restored
+  on the desktop*. Restoring a folder to its original place asks first,
+  because files that still exist get a second copy next to them.
+- `restore` reports its progress in bytes, also within one large file.
+- A file that is damaged in the backup no longer stops a restore: the others
+  are restored, the damaged ones are named, and the exit code is still 12 or
+  13. A file asked for twice (itself and its folder) is restored once.
+
 ### Fixed
 
 - The window no longer flickers while many small files are backed up: the

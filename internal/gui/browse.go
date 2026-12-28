@@ -18,10 +18,13 @@
 package gui
 
 import (
+	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/macsnoeren/backup-usb/internal/app"
+	"github.com/macsnoeren/backup-usb/internal/archive"
 	"github.com/macsnoeren/backup-usb/internal/gui/theme"
 	"github.com/macsnoeren/backup-usb/internal/msg"
 )
@@ -114,6 +117,108 @@ func Selection(items []ListItem) []string {
 	return selected
 }
 
+// RestoreScope is how much Restore takes; the order is that of the list
+// in the window.
+type RestoreScope int
+
+// Scopes.
+const (
+	ScopeSelected RestoreScope = iota // the ticked or highlighted rows
+	ScopeFolder                       // the open folder with everything in it
+	ScopeAll                          // the whole backup of the source
+)
+
+// ScopeKeys are the texts of the scopes.
+var ScopeKeys = []string{"gui.scope.selected", "gui.scope.folder", "gui.scope.all"}
+
+// RestoreFiles are the --file arguments for a scope; none means the whole
+// backup. ok is false when nothing is chosen.
+func RestoreFiles(scope RestoreScope, folder string, items []ListItem) (args []string, ok bool) {
+	var paths []string
+	switch scope {
+	case ScopeAll:
+		return nil, true
+	case ScopeFolder:
+		if folder == "" {
+			return nil, true // the top folder is everything
+		}
+		paths = []string{folder}
+	default:
+		if paths = Selection(items); len(paths) == 0 {
+			return nil, false
+		}
+	}
+	for _, p := range paths {
+		args = append(args, "--file", p)
+	}
+	return args, true
+}
+
+// AskOriginal reports whether to ask before restoring to the original
+// place: a whole folder puts a second copy next to every file that is
+// still there.
+func AskOriginal(scope RestoreScope, items []ListItem) bool {
+	if scope != ScopeSelected {
+		return true
+	}
+	chosen := Selection(items)
+	return slices.ContainsFunc(items, func(it ListItem) bool { return it.Dir && slices.Contains(chosen, it.Path) })
+}
+
+// OnlyDamaged reports whether a restore went on to the end and its error
+// is only that some files are damaged in the backup (exit codes 12 and 13:
+// the check or the decryption failed).
+func OnlyDamaged(ev Event, rep app.RestoreReport) bool {
+	return ev.Event == "error" && (ev.Code == 12 || ev.Code == 13) && rep.FailedCount > 0
+}
+
+// How many files the result names per list, and how much of each path.
+const (
+	maxSkippedShown = 5
+	maxPathShown    = 100
+)
+
+// RestoredText is the result of a restore in words, with what was damaged,
+// not restored or got another name.
+func RestoredText(p msg.Printer, rep app.RestoreReport) string {
+	lines := []string{p.T("gui.restored", rep.Files, rep.Destination), p.T("gui.restoredChecked")}
+	if rep.RenamedCount > 0 {
+		lines = append(lines, p.T("gui.restoredRenamed", rep.RenamedCount))
+	}
+	list := func(key string, n int, items []archive.Skipped, line func(s archive.Skipped) string) {
+		if n == 0 {
+			return
+		}
+		lines = append(lines, "", p.T(key, n))
+		shown := min(len(items), maxSkippedShown)
+		for _, s := range items[:shown] {
+			lines = append(lines, line(s))
+		}
+		if n > shown {
+			lines = append(lines, "…")
+		}
+	}
+	list("gui.restoredFailed", rep.FailedCount, rep.Failed, func(s archive.Skipped) string { return showPath(s.Path) })
+	list("gui.restoredSkipped", rep.SkippedCount, rep.Skipped, func(s archive.Skipped) string { return showPath(s.Path) + " (" + s.Reason + ")" })
+	return strings.Join(lines, "\n")
+}
+
+// showPath makes a path from the disk safe to show in a message: no line
+// breaks or invisible characters that could fake other text, and not
+// longer than maxPathShown; the end, with the name, stays.
+func showPath(path string) string {
+	r := []rune(strings.Map(func(c rune) rune {
+		if !unicode.IsPrint(c) {
+			return '\uFFFD'
+		}
+		return c
+	}, path))
+	if len(r) > maxPathShown {
+		return "…" + string(r[len(r)-maxPathShown+1:])
+	}
+	return string(r)
+}
+
 // FilterEntries keeps the entries whose name contains the text, case
 // ignored; empty text keeps all.
 func FilterEntries(entries []app.ListEntry, text string) []app.ListEntry {
@@ -158,11 +263,13 @@ type RestoreRects struct {
 	Source, Periods, Tree, Breakglass Rect // the left column
 	Crumbs                            []Rect
 	Search, Find, Files, Note         Rect
-	Original, ToFolder, Desktop       Rect
+	ScopeLabel, Scope                 Rect // how much to restore ...
+	ToFolder, Original                Rect // ... and where to
 }
 
 // RestoreLayout: source, periods and the folder tree on the left; the
-// breadcrumb, the search field, the files and the buttons on the right.
+// breadcrumb, the search field, the files and what to restore where on
+// the right.
 func RestoreLayout(w, h, dpi int) RestoreRects {
 	px := func(v int) int { return theme.Px(v, dpi) }
 	left, gap, btn := px(260), px(12), px(24)
@@ -181,9 +288,12 @@ func RestoreLayout(w, h, dpi int) RestoreRects {
 	r.Search = Rect{rx, btn + px(8), rw - findW - px(6), btn}
 	r.Find = Rect{rx + rw - findW, btn + px(8), findW, btn}
 	y := h - btn
-	r.Original = Rect{rx, y, px(180), btn}
-	r.ToFolder = Rect{rx + px(186), y, px(84), btn}
-	r.Desktop = Rect{rx + px(276), y, rw - px(276), btn}
+	half := (rw - px(6)) / 2
+	r.ToFolder = Rect{rx, y, half, btn}
+	r.Original = Rect{rx + rw - half, y, half, btn}
+	y -= btn + px(8)
+	r.ScopeLabel = Rect{rx, y + px(3), px(84), px(20)}
+	r.Scope = Rect{rx + px(90), y, rw - px(90), btn}
 	r.Note = Rect{rx, y - px(6) - px(20), rw, px(20)}
 	r.Files = Rect{rx, r.Search.Bottom() + px(8), rw, r.Note.Y - px(6) - r.Search.Bottom() - px(8)}
 	return r
@@ -191,6 +301,6 @@ func RestoreLayout(w, h, dpi int) RestoreRects {
 
 // all lists the rectangles, for the tests.
 func (r RestoreRects) all() []Rect {
-	out := []Rect{r.Source, r.Periods, r.Tree, r.Breakglass, r.Search, r.Find, r.Files, r.Note, r.Original, r.ToFolder, r.Desktop}
+	out := []Rect{r.Source, r.Periods, r.Tree, r.Breakglass, r.Search, r.Find, r.Files, r.Note, r.ScopeLabel, r.Scope, r.ToFolder, r.Original}
 	return append(out, r.Crumbs...)
 }

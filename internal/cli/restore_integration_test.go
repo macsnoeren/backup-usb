@@ -92,6 +92,33 @@ func TestRestoreChecksHash(t *testing.T) {
 	if tree := testutil.Tree(t, to); tree["notes/todo.txt"] != "" || len(tree) > 1 {
 		t.Fatalf("a file that failed the check was kept: %v", tree)
 	}
+	// The other files of a whole backup are restored all the same.
+	to = t.TempDir()
+	out, errOut := w.mustRun(12, "restore", "--tag", "Data", "--to", to)
+	tree := testutil.Tree(t, to)
+	if tree["notes/todo.txt"] != "" || tree["report.docx"] == "" || !strings.Contains(out, "Restored ") || !strings.Contains(errOut, "damaged: notes/todo.txt") {
+		t.Fatalf("tree %v\nstdout %s\nstderr %s", tree, out, errOut)
+	}
+	out, _ = w.mustRun(12, "restore", "--tag", "Data", "--to", t.TempDir(), "--json-stream")
+	lines := streamLines(t, out)
+	last := lines[len(lines)-1]
+	rep, _ := last["report"].(map[string]any)
+	if last["event"] != "error" || rep["failedCount"] != 1.0 || rep["files"].(float64) < 1 {
+		t.Fatalf("last line %v", last)
+	}
+}
+
+// A file and its folder both asked for: restored once, without a second
+// name.
+func TestRestoreOverlap(t *testing.T) {
+	w := newWorld(t)
+	w.enrollUnsigned("BACKUP1")
+	w.mustRun(0, "run")
+	to := t.TempDir()
+	out, _ := w.mustRun(0, "restore", "--tag", "Data", "--file", "notes", "--file", "notes/todo.txt", "--to", to)
+	if tree := testutil.Tree(t, to); len(tree) != 2 || strings.Contains(out, "already existed") {
+		t.Fatalf("%v\n%s", tree, out)
+	}
 }
 
 func TestRestoreSymlinks(t *testing.T) {

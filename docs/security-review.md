@@ -276,3 +276,19 @@ manifest in `scripts/genicon`), plus `make security`.
 The window was compiled for Windows amd64 and arm64, not run; the pictures
 in `docs/manual/img` are placeholders until `make screenshots` on Windows
 replaces them (see `handmatige-tests.md`, T17.14).
+
+## T18.3: restoring a folder or a whole backup (reviewed by an agent that did not write the code)
+
+Scope: the choice of how much to restore, the progress window
+(`operator.follow`), byte progress in `app.Restore`, the result text.
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| 1 | A result line over 64 MiB (very many renamed or skipped files, or a crafted index) stopped the reader; the CLI then waited for ever on its write, and the progress window kept the session open. | medium | The stream report holds at most 1000 names per list and 1 MiB of names, with separate counts; the reader drains the output after a scan error; a command that does not stop within 30 s after Cancel is ended. Tests `TestTrimReport`, `TestStreamTooLong`. |
+| 2 | One damaged file ended the restore of a whole backup, so the rest was neither restored nor checked. | medium | Damaged files are listed and the restore goes on, exit code 12 or 13 as before. Write errors and a lost disk still stop it. Test `TestRestoreChecksHash`. |
+| 3 | After sleep the operator timeout could close the settings window under a running restore and block the window. | low | The session does not expire while a command runs in the progress window; if that window disappears, the command is cancelled. |
+| 4 | Paths from the disk went into the message box as they are: line breaks, bidi characters, any length. | low | `showPath` replaces what is not printable and keeps the last 100 characters. Test `TestRestoredText`. |
+| 5 | A file ticked together with its folder was restored twice. | low | `selectEntries` takes every entry once. Test `TestRestoreOverlap`. |
+| 6 | The password copy for the child process is wiped on every path and is not in arguments or messages; `os.Root`, no overwriting, the removal of `.part` files and the SHA-256 check are unchanged. | checked | Test `TestJSONStreamCancelRestore`. |
+
+The window was compiled for Windows, not run (see `handmatige-tests.md`, T18.3).

@@ -18,10 +18,13 @@
 package gui
 
 import (
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/macsnoeren/backup-usb/internal/app"
+	"github.com/macsnoeren/backup-usb/internal/archive"
 	"github.com/macsnoeren/backup-usb/internal/gui/theme"
 	"github.com/macsnoeren/backup-usb/internal/msg"
 )
@@ -83,6 +86,79 @@ func TestTreeFromAndSelection(t *testing.T) {
 	}
 	if got := FilterEntries(entries, ""); len(got) != len(entries) {
 		t.Errorf("empty filter: %d", len(got))
+	}
+}
+
+func TestRestoreFiles(t *testing.T) {
+	items := []ListItem{{Path: "docs", Dir: true, Checked: true}, {Path: "a.txt", Checked: true}, {Path: "b.txt", Selected: true}}
+	for _, tc := range []struct {
+		name   string
+		scope  RestoreScope
+		folder string
+		items  []ListItem
+		want   []string
+		ok     bool
+		ask    bool
+	}{
+		{"ticked", ScopeSelected, "", items, []string{"--file", "docs", "--file", "a.txt"}, true, true},
+		{"one file", ScopeSelected, "x", items[2:], []string{"--file", "b.txt"}, true, false},
+		{"nothing ticked", ScopeSelected, "x", []ListItem{{Path: "docs", Dir: true}}, nil, false, false},
+		{"open folder", ScopeFolder, "docs/2026", items, []string{"--file", "docs/2026"}, true, true},
+		{"top folder", ScopeFolder, "", nil, nil, true, true},
+		{"everything", ScopeAll, "docs/2026", items, nil, true, true},
+	} {
+		got, ok := RestoreFiles(tc.scope, tc.folder, tc.items)
+		if !reflect.DeepEqual(got, tc.want) || ok != tc.ok {
+			t.Errorf("%s: %v %v", tc.name, got, ok)
+		}
+		if ask := AskOriginal(tc.scope, tc.items); ask != tc.ask {
+			t.Errorf("%s: ask %v", tc.name, ask)
+		}
+	}
+	if len(ScopeKeys) != int(ScopeAll)+1 {
+		t.Errorf("texts: %v", ScopeKeys)
+	}
+}
+
+func TestRestoredText(t *testing.T) {
+	p := msg.Printer{Lang: msg.EN}
+	rep := app.RestoreReport{Files: 12, Destination: `D:\Test`}
+	plain := RestoredText(p, rep)
+	if !strings.Contains(plain, "12 files restored to D:\\Test") || !strings.Contains(plain, "SHA-256") || strings.Count(plain, "\n") != 1 {
+		t.Errorf("plain: %q", plain)
+	}
+	rep.RenamedCount, rep.SkippedCount, rep.FailedCount = 1, maxSkippedShown+2, 1
+	rep.Failed = []archive.Skipped{{Path: "bad\n\u202Egpj.exe", Reason: "why"}}
+	for i := 0; i < maxSkippedShown+2; i++ {
+		rep.Skipped = append(rep.Skipped, archive.Skipped{Path: fmt.Sprintf("link%d", i), Reason: "why"})
+	}
+	full := RestoredText(p, rep)
+	if !strings.Contains(full, "1 of them already existed") || !strings.Contains(full, "7 could not be restored") || !strings.Contains(full, "link4 (why)") || strings.Contains(full, "link5") || !strings.HasSuffix(full, "…") {
+		t.Errorf("full: %q", full)
+	}
+	if !strings.Contains(full, "1 are damaged") || !strings.Contains(full, "\nbad\uFFFD\uFFFDgpj.exe\n") {
+		t.Errorf("damaged: %q", full)
+	}
+	if got := []rune(showPath(strings.Repeat("x", 5000) + "/name.txt")); len(got) != maxPathShown || !strings.HasSuffix(string(got), "/name.txt") {
+		t.Errorf("long path: %q", string(got))
+	}
+}
+
+func TestOnlyDamaged(t *testing.T) {
+	for _, tc := range []struct {
+		ev     Event
+		failed int
+		want   bool
+	}{
+		{Event{Event: "error", Code: 12}, 2, true},
+		{Event{Event: "error", Code: 13}, 1, true},
+		{Event{Event: "error", Code: 13}, 0, false}, // the password
+		{Event{Event: "error", Code: 11}, 3, false}, // stopped, for example a full disk
+		{Event{Event: "result"}, 0, false},
+	} {
+		if got := OnlyDamaged(tc.ev, app.RestoreReport{FailedCount: tc.failed}); got != tc.want {
+			t.Errorf("%+v with %d: %v", tc.ev, tc.failed, got)
+		}
 	}
 }
 

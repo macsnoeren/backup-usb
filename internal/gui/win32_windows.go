@@ -19,7 +19,6 @@ package gui
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"syscall"
 	"unicode/utf16"
@@ -208,15 +207,6 @@ func fileDialog(owner uintptr, save bool, title, defaultName string) string {
 		return ""
 	}
 	return syscall.UTF16ToString(buf)
-}
-
-// desktopRestored is Desktop\Restored, the default restore folder.
-func desktopRestored() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, "Desktop", "Restored")
 }
 
 var procAppendMenu = user32.NewProc("AppendMenuW")

@@ -45,3 +45,12 @@ func (g *progressGate) pass(pct int) bool {
 	g.sent, g.pct, g.at = true, pct, now
 	return true
 }
+
+// percent is done of total as 0..100. Both may come from an untrusted
+// index, so it cannot overflow.
+func percent(done, total uint64) int {
+	if done >= total {
+		return 100
+	}
+	return int(float64(done) / float64(total) * 100)
+}
