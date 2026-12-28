@@ -147,7 +147,7 @@ func TestStreamTooLong(t *testing.T) {
 		if r.Event != "error" {
 			t.Fatalf("event %q", r.Event)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(2 * time.Minute): // takes 5 s with -race on a fast computer
 		j.Kill()
 		t.Fatal("the CLI hangs")
 	}
