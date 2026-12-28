@@ -154,6 +154,33 @@ func listChecked(lv *ui.ListView, index int) bool {
 	return (state>>12)&0xF == 2
 }
 
+// textMeasure measures texts in the font of a control, in pixels; call
+// done afterwards.
+func textMeasure(h win.HWND) (measure func(string) int, done func()) {
+	hdc, err := h.GetDC()
+	if err != nil {
+		return func(s string) int { return ui.DpiX(8) * utf8.RuneCountInString(s) }, func() {}
+	}
+	f, _ := h.SendMessage(co.WM_GETFONT, 0, 0)
+	old, ferr := hdc.SelectObjectFont(win.HFONT(f))
+	measure = func(s string) int {
+		if s == "" {
+			return 0
+		}
+		sz, err := hdc.GetTextExtentPoint32(s)
+		if err != nil {
+			return ui.DpiX(8) * utf8.RuneCountInString(s)
+		}
+		return int(sz.Cx)
+	}
+	return measure, func() {
+		if ferr == nil {
+			_, _ = hdc.SelectObjectFont(old)
+		}
+		_ = h.ReleaseDC(hdc)
+	}
+}
+
 // treeViewAt makes a folder tree with lines and buttons.
 func treeViewAt(p ui.Parent, rc Rect) *ui.TreeView {
 	return ui.NewTreeView(p, ui.OptsTreeView().Position(rc.X, rc.Y).Size(rc.W, rc.H).

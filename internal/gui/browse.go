@@ -56,18 +56,74 @@ func Breadcrumb(tag, folder string) []Crumb {
 	return out
 }
 
-// maxCrumbs is how many crumbs the page shows; deeper paths start with "…".
-const maxCrumbs = 6
+// maxCrumbs is how many crumbs the page has buttons for.
+const maxCrumbs = 8
 
-// VisibleCrumbs keeps the last n crumbs; when some are cut the first
-// shown is "…" for the one before it.
-func VisibleCrumbs(crumbs []Crumb, n int) []Crumb {
-	if n <= 0 || len(crumbs) <= n {
-		return crumbs
+// PlacedCrumb is a crumb with its place; Name may be shortened.
+type PlacedCrumb struct {
+	Crumb
+	Rect Rect
+}
+
+// PlaceCrumbs puts the crumbs in a row, each as wide as its text plus pad
+// on both sides, so no name is cut. When they do not all fit, the folders
+// in the middle make room for one "…", which opens the folder just before
+// the ones shown; the source stays in front as long as it fits. Only a
+// last folder that is wider than the whole row is shortened. measure is
+// the width of a text in pixels.
+func PlaceCrumbs(crumbs []Crumb, area Rect, gap, pad, limit int, measure func(string) int) []PlacedCrumb {
+	n := len(crumbs)
+	if n == 0 || area.W <= 0 || limit < 3 {
+		return nil
 	}
-	out := append([]Crumb{}, crumbs[len(crumbs)-n:]...)
-	out[0] = Crumb{Name: "…", Path: out[0].Path}
+	width := func(cs []Crumb) int {
+		w := (len(cs) - 1) * gap
+		for _, c := range cs {
+			w += measure(c.Name) + 2*pad
+		}
+		return w
+	}
+	fits := func(cs []Crumb) bool { return len(cs) <= limit && width(cs) <= area.W }
+	row := crumbs
+	for from := 2; from < n && !fits(row); from++ { // hides crumbs[1:from]
+		row = append([]Crumb{crumbs[0], {Name: "…", Path: crumbs[from-1].Path}}, crumbs[from:]...)
+	}
+	if !fits(row) && n > 1 { // not even the source and the last folder
+		row = []Crumb{{Name: "…", Path: crumbs[n-2].Path}, crumbs[n-1]}
+	}
+	last := len(row) - 1
+	if over := width(row) - area.W; over > 0 {
+		row = append([]Crumb{}, row...)
+		row[last].Name = shorten(row[last].Name, measure(row[last].Name)-over, measure)
+	}
+	out := make([]PlacedCrumb, 0, len(row))
+	x := area.X
+	for _, c := range row {
+		w := min(measure(c.Name)+2*pad, area.Right()-x)
+		out = append(out, PlacedCrumb{c, Rect{x, area.Y, w, area.H}})
+		x += w + gap
+	}
 	return out
+}
+
+// shorten cuts a text to a width, with "…" at the end.
+func shorten(text string, width int, measure func(string) int) string {
+	r := []rune(text)
+	n := sort.Search(len(r), func(n int) bool { return measure(string(r[:n+1])+"…") > width })
+	return string(r[:min(n, len(r))]) + "…"
+}
+
+// RowName is the name in the files list: inside a folder without the path
+// of that folder, which the crumbs show; a search shows the whole path.
+func RowName(e app.ListEntry, folder string, search bool) string {
+	name := strings.TrimSuffix(e.Path, "/")
+	if !search && folder != "" {
+		name = strings.TrimPrefix(name, folder+"/")
+	}
+	if e.Dir {
+		name += "/"
+	}
+	return name
 }
 
 // TreeNode is a folder in the tree.
@@ -219,16 +275,16 @@ func showPath(path string) string {
 	return string(r)
 }
 
-// FilterEntries keeps the entries whose name contains the text, case
-// ignored; empty text keeps all.
-func FilterEntries(entries []app.ListEntry, text string) []app.ListEntry {
+// FilterEntries keeps the entries whose name in the list (RowName)
+// contains the text, case ignored; empty text keeps all.
+func FilterEntries(entries []app.ListEntry, text, folder string, search bool) []app.ListEntry {
 	text = strings.ToLower(strings.TrimSpace(text))
 	if text == "" {
 		return entries
 	}
 	var out []app.ListEntry
 	for _, e := range entries {
-		if strings.Contains(strings.ToLower(e.Path), text) {
+		if strings.Contains(strings.ToLower(RowName(e, folder, search)), text) {
 			out = append(out, e)
 		}
 	}
@@ -261,7 +317,7 @@ func fileColumns(w, dpi int) []int {
 // RestoreRects places the controls of the Browse and restore page.
 type RestoreRects struct {
 	Source, Periods, Tree, Breakglass Rect // the left column
-	Crumbs                            []Rect
+	Crumbs                            Rect // the row the crumbs share
 	Search, Find, Files, Note         Rect
 	ScopeLabel, Scope                 Rect // how much to restore ...
 	ToFolder, Original                Rect // ... and where to
@@ -280,10 +336,7 @@ func RestoreLayout(w, h, dpi int) RestoreRects {
 	r.Periods = Rect{0, btn + px(8), left, px(150)}
 	r.Breakglass = Rect{0, h - btn, left, btn}
 	r.Tree = Rect{0, r.Periods.Bottom() + px(8), left, r.Breakglass.Y - px(8) - r.Periods.Bottom() - px(8)}
-	cw := (rw - (maxCrumbs-1)*px(4)) / maxCrumbs
-	for i := 0; i < maxCrumbs; i++ {
-		r.Crumbs = append(r.Crumbs, Rect{rx + i*(cw+px(4)), 0, cw, btn})
-	}
+	r.Crumbs = Rect{rx, 0, rw, btn}
 	findW := px(90)
 	r.Search = Rect{rx, btn + px(8), rw - findW - px(6), btn}
 	r.Find = Rect{rx + rw - findW, btn + px(8), findW, btn}
@@ -301,6 +354,5 @@ func RestoreLayout(w, h, dpi int) RestoreRects {
 
 // all lists the rectangles, for the tests.
 func (r RestoreRects) all() []Rect {
-	out := []Rect{r.Source, r.Periods, r.Tree, r.Breakglass, r.Search, r.Find, r.Files, r.Note, r.ScopeLabel, r.Scope, r.ToFolder, r.Original}
-	return append(out, r.Crumbs...)
+	return []Rect{r.Source, r.Periods, r.Tree, r.Breakglass, r.Crumbs, r.Search, r.Find, r.Files, r.Note, r.ScopeLabel, r.Scope, r.ToFolder, r.Original}
 }

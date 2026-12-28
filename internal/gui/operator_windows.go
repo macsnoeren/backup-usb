@@ -765,9 +765,9 @@ func (o *operator) restore(pg *settingsPage) {
 	periods := listViewAt(m, r.Periods, o.t("gui.periods"), o.t("gui.tag"), o.t("gui.col.disk"))
 	tree := treeViewAt(m, r.Tree)
 	bg := buttonAt(m, o.t("gui.testBreakglass"), r.Breakglass)
-	crumbs := make([]*ui.Button, len(r.Crumbs))
-	for i, rc := range r.Crumbs {
-		crumbs[i] = buttonAt(m, "", rc)
+	crumbs := make([]*ui.Button, maxCrumbs)
+	for i := range crumbs {
+		crumbs[i] = buttonAt(m, "", Rect{r.Crumbs.X, r.Crumbs.Y, 1, r.Crumbs.H}) // setCrumbs places them
 	}
 	search := editAt(m, r.Search, 0)
 	find := buttonAt(m, o.t("gui.search"), r.Find)
@@ -784,37 +784,50 @@ func (o *operator) restore(pg *settingsPage) {
 
 	var cur struct{ week, tag, path string }
 	var entries []app.ListEntry           // what the files list was loaded with
+	var shown []app.ListEntry             // the entry of each row of the list
+	searched := false                     // entries are the result of a search
 	var crumbPaths []string               // the folder behind each visible crumb
 	nodes := map[string]ui.TreeViewItem{} // the tree item of each folder
 	loaded := map[string]bool{}           // folders whose subfolders are in the tree
 	fromCopy := func() []string { return SourceArgs(source.SelectedIndex() == 1) }
 	fillFiles := func() {
+		files.SetRedraw(false)
+		defer func() {
+			files.SetRedraw(true)
+			_ = files.Hwnd().InvalidateRect(nil, true)
+		}()
 		files.DeleteAllItems()
-		for _, e := range FilterEntries(entries, search.Text()) {
-			name := e.Path
-			if e.Dir {
-				name += "/"
-			}
+		shown = FilterEntries(entries, search.Text(), cur.path, searched)
+		for _, e := range shown {
 			mod := ""
 			if !e.Modified.IsZero() {
 				mod = e.Modified.Local().Format("2006-01-02 15:04")
 			}
-			files.AddItem(name, SizeText(o.main.p, e), mod)
+			files.AddItem(RowName(e, cur.path, searched), SizeText(o.main.p, e), mod)
 		}
 	}
 	setCrumbs := func() {
-		vis := VisibleCrumbs(Breadcrumb(cur.tag, cur.path), maxCrumbs)
+		var vis []PlacedCrumb
+		if cur.tag != "" {
+			measure, done := textMeasure(crumbs[0].Hwnd())
+			vis = PlaceCrumbs(Breadcrumb(cur.tag, cur.path), r.Crumbs, theme.Px(4, dpi), theme.Px(10, dpi), maxCrumbs, measure)
+			done()
+		}
 		crumbPaths = crumbPaths[:0]
 		for i, b := range crumbs {
-			if i < len(vis) && cur.tag != "" {
-				_ = b.Hwnd().SetWindowText(vis[i].Name)
-				crumbPaths = append(crumbPaths, vis[i].Path)
-				b.Hwnd().ShowWindow(co.SW_SHOW)
-			} else {
+			if i >= len(vis) {
 				b.Hwnd().ShowWindow(co.SW_HIDE)
+				continue
 			}
+			at := vis[i].Rect
+			_ = b.Hwnd().SetWindowText(strings.ReplaceAll(vis[i].Name, "&", "&&"))                                                                                           // a single & underlines
+			_ = b.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(at.X), Y: int32(at.Y)}, win.SIZE{Cx: int32(at.W), Cy: int32(at.H)}, co.SWP_NOZORDER|co.SWP_NOACTIVATE) //nolint:gosec // pixel counts
+			crumbPaths = append(crumbPaths, vis[i].Path)
+			b.Hwnd().ShowWindow(co.SW_SHOW)
 		}
 	}
+	// The first paint sets the fonts; what was measured before is wrong.
+	pg.th.onReady = append(pg.th.onReady, setCrumbs)
 	// addNodes puts the subfolders of a loaded folder in the tree, once.
 	addNodes := func(folder string) {
 		parent, ok := nodes[folder]
@@ -837,11 +850,15 @@ func (o *operator) restore(pg *settingsPage) {
 		}
 		ev := o.call(append(append([]string{"list", "--week", cur.week, "--tag", cur.tag}, fromCopy()...), args...)...)
 		if !o.report(m, ev, "") {
+			// Not the rows of the folder before: they are not in this one.
+			entries, searched = nil, false
+			fillFiles()
+			setCrumbs()
 			return
 		}
 		var res app.ListResult
 		_ = json.Unmarshal(ev.Report, &res)
-		entries = res.Entries
+		entries, searched = res.Entries, len(args) > 0 && args[0] == "--search"
 		fillFiles()
 		setCrumbs()
 		if len(args) == 0 || args[0] == "--path" {
@@ -862,7 +879,8 @@ func (o *operator) restore(pg *settingsPage) {
 		tree.DeleteAllItems()
 		clear(nodes)
 		clear(loaded)
-		entries, cur.week, cur.tag, cur.path = nil, "", "", ""
+		entries, shown, searched = nil, nil, false
+		cur.week, cur.tag, cur.path = "", "", ""
 		setCrumbs()
 		_ = note.Hwnd().SetWindowText("")
 		if len(fromCopy()) > 0 {
@@ -934,8 +952,8 @@ func (o *operator) restore(pg *settingsPage) {
 	})
 	files.On().LvnItemActivate(func(_ *winNMITEMACTIVATE) {
 		items := files.SelectedItems()
-		if len(items) == 1 && strings.HasSuffix(items[0].Text(0), "/") {
-			openFolder(strings.TrimSuffix(items[0].Text(0), "/"))
+		if len(items) == 1 && items[0].Index() < len(shown) && shown[items[0].Index()].Dir {
+			openFolder(strings.TrimSuffix(shown[items[0].Index()].Path, "/"))
 		}
 	})
 	for i, b := range crumbs {
@@ -957,7 +975,11 @@ func (o *operator) restore(pg *settingsPage) {
 	rows := func() []ListItem {
 		var items []ListItem
 		for _, it := range files.Items() {
-			items = append(items, ListItem{Path: strings.TrimSuffix(it.Text(0), "/"), Dir: strings.HasSuffix(it.Text(0), "/"), Checked: listChecked(files, it.Index()), Selected: it.IsSelected()})
+			if it.Index() >= len(shown) {
+				break
+			}
+			e := shown[it.Index()]
+			items = append(items, ListItem{Path: strings.TrimSuffix(e.Path, "/"), Dir: e.Dir, Checked: listChecked(files, it.Index()), Selected: it.IsSelected()})
 		}
 		return items
 	}

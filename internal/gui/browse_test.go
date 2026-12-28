@@ -44,16 +44,69 @@ func TestBreadcrumb(t *testing.T) {
 			t.Errorf("%q: %+v", tc.folder, got)
 		}
 	}
-	deep := Breadcrumb("Data", "1/2/3/4/5/6/7/8")
-	vis := VisibleCrumbs(deep, maxCrumbs)
-	if len(vis) != maxCrumbs || vis[0].Name != "…" || vis[0].Path != "1/2/3" || vis[len(vis)-1].Path != "1/2/3/4/5/6/7/8" {
-		t.Errorf("visible: %+v", vis)
+}
+
+func TestPlaceCrumbs(t *testing.T) {
+	measure := func(s string) int { return 7 * len([]rune(s)) }
+	const gap, pad = 4, 10
+	area := Rect{272, 0, 448, 24}
+	long := strings.Repeat("x", 100)
+	for _, tc := range []struct {
+		folder string
+		names  []string
+		dots   string // the folder "…" opens
+	}{
+		{"", []string{"Data"}, ""},
+		{"Boekhouding/Facturen 2026", []string{"Data", "Boekhouding", "Facturen 2026"}, ""},
+		{"Persoonlijke documenten/Verzekeringen/Woonhuis/Correspondentie 2026", []string{"Data", "…", "Verzekeringen", "Woonhuis", "Correspondentie 2026"}, "Persoonlijke documenten"},
+		{"Persoonlijke documenten/Verzekeringen en hypotheken/Woonhuis/Correspondentie 2026", []string{"Data", "…", "Woonhuis", "Correspondentie 2026"}, "Persoonlijke documenten/Verzekeringen en hypotheken"},
+		{"1/2/3/4/5/6/7/8", []string{"Data", "…", "3", "4", "5", "6", "7", "8"}, "1/2"},
+		{"a/" + long, []string{"…", ""}, "a"},
+		{long, []string{"…", ""}, ""},
+	} {
+		crumbs := Breadcrumb("Data", tc.folder)
+		got := PlaceCrumbs(crumbs, area, gap, pad, maxCrumbs, measure)
+		if len(got) != len(tc.names) || len(got) > maxCrumbs {
+			t.Errorf("%.40q: %+v", tc.folder, got)
+			continue
+		}
+		x := area.X
+		for i, c := range got {
+			if tc.names[i] != "" && c.Name != tc.names[i] {
+				t.Errorf("%.40q: crumb %d is %q", tc.folder, i, c.Name)
+			}
+			if c.Name == "…" && c.Path != tc.dots {
+				t.Errorf("%.40q: … opens %q", tc.folder, c.Path)
+			}
+			if c.Rect.W < measure(c.Name)+2*pad || c.Rect.X != x || c.Rect.Right() > area.Right() {
+				t.Errorf("%.40q: text %q does not fit %+v", tc.folder, c.Name, c.Rect)
+			}
+			x = c.Rect.Right() + gap
+		}
+		if last := got[len(got)-1]; last.Path != tc.folder {
+			t.Errorf("%.40q: the last crumb opens %q", tc.folder, last.Path)
+		}
 	}
-	if got := VisibleCrumbs(deep[:3], maxCrumbs); len(got) != 3 || got[0].Name != "Data" {
-		t.Errorf("short path cut: %+v", got)
+	if PlaceCrumbs(nil, area, gap, pad, maxCrumbs, measure) != nil {
+		t.Error("crumbs of nothing")
 	}
-	if len(deep) != 9 {
-		t.Errorf("deep: %d", len(deep))
+}
+
+func TestRowName(t *testing.T) {
+	for _, tc := range []struct {
+		e      app.ListEntry
+		folder string
+		search bool
+		want   string
+	}{
+		{app.ListEntry{Path: "a/b/c.txt"}, "a/b", false, "c.txt"},
+		{app.ListEntry{Path: "a/b/sub", Dir: true}, "a/b", false, "sub/"},
+		{app.ListEntry{Path: "top.txt"}, "", false, "top.txt"},
+		{app.ListEntry{Path: "a/b/c.txt"}, "a/b", true, "a/b/c.txt"},
+	} {
+		if got := RowName(tc.e, tc.folder, tc.search); got != tc.want {
+			t.Errorf("%+v: %q", tc, got)
+		}
 	}
 }
 
@@ -81,11 +134,16 @@ func TestTreeFromAndSelection(t *testing.T) {
 	if Selection(nil) != nil || Selection([]ListItem{{Path: "d"}}) != nil {
 		t.Error("nothing chosen")
 	}
-	if got := FilterEntries(entries, " BET"); len(got) != 1 || got[0].Path != "docs/Beta" {
+	if got := FilterEntries(entries, " BET", "", false); len(got) != 1 || got[0].Path != "docs/Beta" {
 		t.Errorf("filter: %+v", got)
 	}
-	if got := FilterEntries(entries, ""); len(got) != len(entries) {
+	if got := FilterEntries(entries, "", "", false); len(got) != len(entries) {
 		t.Errorf("empty filter: %d", len(got))
+	}
+	// The name of the open folder itself does not count: every row has it.
+	inDocs := []app.ListEntry{{Path: "docs/a.txt"}, {Path: "docs/docs.txt"}}
+	if got := FilterEntries(inDocs, "docs", "docs", false); len(got) != 1 || got[0].Path != "docs/docs.txt" {
+		t.Errorf("filter in a folder: %+v", got)
 	}
 }
 
@@ -202,8 +260,8 @@ func TestRestoreLayout(t *testing.T) {
 				}
 			}
 		}
-		if len(r.Crumbs) != maxCrumbs || r.Tree.H < theme.Px(150, dpi) || r.Files.H < theme.Px(300, dpi) {
-			t.Errorf("dpi %d: crumbs %d, tree %+v, files %+v", dpi, len(r.Crumbs), r.Tree, r.Files)
+		if r.Crumbs.W < theme.Px(440, dpi) || r.Tree.H < theme.Px(150, dpi) || r.Files.H < theme.Px(300, dpi) {
+			t.Errorf("dpi %d: crumbs %+v, tree %+v, files %+v", dpi, r.Crumbs, r.Tree, r.Files)
 		}
 	}
 }

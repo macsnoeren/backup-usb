@@ -30,6 +30,10 @@ without a section here and uses the section as the release notes.
 
 ### Fixed
 
+- Browse and restore: the names in the path above the files are no longer
+  cut. Each button is as wide as its name, and folders in the middle of a
+  long path make room behind "…". The list shows names without the path of
+  the open folder.
 - The window no longer flickers while many small files are backed up: the
   progress is reported at most once per percent or once a second, and only
   the parts that change are drawn again. The progress bar, which did not
