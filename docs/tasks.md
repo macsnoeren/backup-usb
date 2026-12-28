@@ -203,6 +203,7 @@ Gevraagd door de eigenaar na de eerste dag in gebruik (2026-12-28).
 - [x] **T18.4 Leesbaar pad** Padknoppen zo breed als hun tekst; past het niet, dan vallen de middelste mappen weg achter "…". *Klaar als:* tabeltest dat elke tekst past; de lijst toont de naam binnen de map.
 - [x] **T18.5 Schijvenlijst volgt de USB-poort** De lijst in stap 4 van de eerste installatie en op de pagina Schijven werd alleen bij het openen gevuld; hij ververst nu na insteken en verwijderen (`WM_DEVICECHANGE`), op de achtergrond. *Klaar als:* tabeltest dat de keuze en een getypte naam blijven staan, en dat de keuze vervalt als een andere schijf dezelfde letter krijgt. Uit de review: vlak voor het registreren opnieuw kijken, en `enroll` laat een stationsletter voorgaan op een label.
 - [x] **T18.6 Afhankelijkheden bijgewerkt** `filippo.io/age` 1.4.0, `golang.org/x/crypto` 0.62.0, `golang.org/x/sys` 0.51.0 en de nieuwste hoofdversies van de GitHub Actions; `CLAUDE.md` vraagt een groene CI op de branch vóór een push naar `main`. *Klaar als:* een back-up en een kluis van age 1.3.2 gaan open met de nieuwe versie (vaste testbestanden in `testdata/old`).
+- [x] **T18.7 Afgekapte kop (1.1.1)** Door T18.1 liep de kop van het statusvenster niet meer over twee regels; ook waren de kolommen voor grootte en datum te smal. Gezien op de schermafbeeldingen van de CI; die staan nu ook bijgewerkt in de handleiding. *Klaar als:* de schermafbeeldingen tonen de hele kop.
 
 ## Open punten
 

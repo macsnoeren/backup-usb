@@ -239,7 +239,9 @@ func TestSizeText(t *testing.T) {
 	for _, dpi := range []int{96, 144, 192} {
 		w := theme.Px(448, dpi)
 		c := fileColumns(w, dpi)
-		if len(c) != 3 || c[0] < theme.Px(170, dpi) || c[0]+c[1]+c[2] >= w {
+		// The widths that the screenshots need for "letter-insurance.docx",
+		// "700.0 MiB, 1284 files" and a date with the time.
+		if len(c) != 3 || c[0] < theme.Px(160, dpi) || c[1] < theme.Px(138, dpi) || c[2] < theme.Px(118, dpi) || c[0]+c[1]+c[2] >= w {
 			t.Errorf("dpi %d: columns %v of %d", dpi, c, w)
 		}
 	}

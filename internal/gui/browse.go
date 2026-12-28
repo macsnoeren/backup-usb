@@ -308,9 +308,10 @@ func SizeText(p msg.Printer, e app.ListEntry) string {
 }
 
 // fileColumns are the widths of name, size and date in the files list,
-// with room left for the scroll bar.
+// with room left for the scroll bar: "700.0 MiB, 1284 files" and a date
+// with the time fit.
 func fileColumns(w, dpi int) []int {
-	size, date := theme.Px(130, dpi), theme.Px(110, dpi)
+	size, date := theme.Px(142, dpi), theme.Px(120, dpi)
 	return []int{w - size - date - theme.Px(22, dpi), size, date}
 }
 

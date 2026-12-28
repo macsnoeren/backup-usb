@@ -12,6 +12,15 @@ without a section here and uses the section as the release notes.
 
 ## Unreleased
 
+## 1.1.1
+
+### Fixed
+
+- The headline of the status window runs over two lines again. In 1.1.0 it
+  was cut after the first ("Everything is fine. You can re…").
+- Browse and restore: the columns with the size and the date are wide enough
+  for their texts.
+
 ## 1.1.0
 
 ### Added

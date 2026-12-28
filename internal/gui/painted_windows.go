@@ -117,7 +117,9 @@ func (c *cardText) paint(hdc win.HDC, size Rect) {
 		brush = win.HBRUSH(co.COLOR_WINDOW + 1)
 	}
 	_ = hdc.FillRect(&rc, brush)
-	drawLines(hdc, c.text, size, c.t.font(c.role), c.t.p.Text, co.DT_LEFT|co.DT_WORDBREAK|co.DT_EDITCONTROL|co.DT_END_ELLIPSIS)
+	// As a standard label does. With DT_EDITCONTROL a headline of two lines
+	// is cut to one: the second line is a few pixels higher than its room.
+	drawLines(hdc, c.text, size, c.t.font(c.role), c.t.p.Text, co.DT_LEFT|co.DT_WORDBREAK|co.DT_EXPANDTABS)
 }
 
 // fillBackground paints the window background of the themer, or the
