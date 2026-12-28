@@ -59,9 +59,11 @@ type ListPeriod struct {
 
 // ListEntry is one file or folder in a backup.
 type ListEntry struct {
-	Path     string    `json:"path"`
-	Dir      bool      `json:"dir,omitempty"`
+	Path string `json:"path"`
+	Dir  bool   `json:"dir,omitempty"`
+	// Size of a folder is that of all Files below it.
 	Size     uint64    `json:"size"`
+	Files    int       `json:"files,omitempty"`
 	Modified time.Time `json:"modified"`
 }
 
@@ -259,13 +261,15 @@ func List(ctx context.Context, deps *Deps, cfg *config.Config, opts ListOptions)
 func filterEntries(entries []archive.Entry, dir, search string) []ListEntry {
 	dir = strings.Trim(strings.ReplaceAll(dir, `\`, "/"), "/")
 	search = strings.ToLower(search)
-	seen := map[string]bool{}
+	at := map[string]int{} // where each child of dir is in out
 	var out []ListEntry
+	folders := false // a search found folders
 	for _, e := range entries {
 		p := strings.TrimSuffix(e.Path, "/")
 		if search != "" {
 			if strings.Contains(strings.ToLower(p), search) && (dir == "" || strings.HasPrefix(p, dir+"/")) {
 				out = append(out, ListEntry{Path: p, Dir: e.Dir, Size: e.Size, Modified: e.Modified})
+				folders = folders || e.Dir
 			}
 			continue
 		}
@@ -278,15 +282,28 @@ func filterEntries(entries []archive.Entry, dir, search string) []ListEntry {
 		}
 		child, _, deeper := strings.Cut(rest, "/")
 		full := path.Join(dir, child)
-		if seen[full] {
-			continue
+		i, ok := at[full]
+		if !ok {
+			i = len(out)
+			at[full] = i
+			out = append(out, ListEntry{Path: full})
 		}
-		seen[full] = true
-		if deeper {
-			out = append(out, ListEntry{Path: full, Dir: true})
-			continue
+		le := &out[i]
+		switch {
+		case deeper:
+			le.Dir = true
+			if !e.Dir {
+				le.Size += e.Size
+				le.Files++
+			}
+		case e.Dir:
+			le.Dir, le.Modified = true, e.Modified
+		default:
+			le.Size, le.Modified = e.Size, e.Modified
 		}
-		out = append(out, ListEntry{Path: full, Dir: e.Dir, Size: e.Size, Modified: e.Modified})
+	}
+	if folders {
+		addFolderSizes(out, entries)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Dir != out[j].Dir {
@@ -295,4 +312,30 @@ func filterEntries(entries []archive.Entry, dir, search string) []ListEntry {
 		return out[i].Path < out[j].Path
 	})
 	return out
+}
+
+// addFolderSizes fills in the folders a search found. The files below a
+// folder are next to each other in a sorted list, so two lookups and a
+// running total are enough, however deep the paths are.
+func addFolderSizes(out []ListEntry, entries []archive.Entry) {
+	files := make([]archive.Entry, 0, len(entries))
+	for _, e := range entries {
+		if !e.Dir {
+			files = append(files, e)
+		}
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	total := make([]uint64, len(files)+1)
+	for i, e := range files {
+		total[i+1] = total[i] + e.Size
+	}
+	from := func(p string) int {
+		return sort.Search(len(files), func(i int) bool { return files[i].Path >= p })
+	}
+	for i := range out {
+		if out[i].Dir {
+			a, b := from(out[i].Path+"/"), from(out[i].Path+"0") // "0" comes right after "/"
+			out[i].Size, out[i].Files = total[b]-total[a], b-a
+		}
+	}
 }

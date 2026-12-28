@@ -23,6 +23,7 @@ import (
 
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/gui/theme"
+	"github.com/macsnoeren/backup-usb/internal/msg"
 )
 
 func TestBreadcrumb(t *testing.T) {
@@ -82,6 +83,31 @@ func TestTreeFromAndSelection(t *testing.T) {
 	}
 	if got := FilterEntries(entries, ""); len(got) != len(entries) {
 		t.Errorf("empty filter: %d", len(got))
+	}
+}
+
+func TestSizeText(t *testing.T) {
+	en, nl := msg.Printer{Lang: msg.EN}, msg.Printer{Lang: msg.NL}
+	for _, tc := range []struct {
+		e      app.ListEntry
+		en, nl string
+	}{
+		{app.ListEntry{Dir: true, Size: 2048, Files: 12}, "2.0 KiB, 12 files", "2.0 KiB, 12 bestanden"},
+		{app.ListEntry{Dir: true, Size: 5, Files: 1}, "5 B, 1 file", "5 B, 1 bestand"},
+		{app.ListEntry{Dir: true}, "empty folder", "lege map"},
+		{app.ListEntry{}, "empty file", "leeg bestand"},
+		{app.ListEntry{Size: 1536}, "1.5 KiB", "1.5 KiB"},
+	} {
+		if a, b := SizeText(en, tc.e), SizeText(nl, tc.e); a != tc.en || b != tc.nl {
+			t.Errorf("%+v: %q, %q", tc.e, a, b)
+		}
+	}
+	for _, dpi := range []int{96, 144, 192} {
+		w := theme.Px(448, dpi)
+		c := fileColumns(w, dpi)
+		if len(c) != 3 || c[0] < theme.Px(170, dpi) || c[0]+c[1]+c[2] >= w {
+			t.Errorf("dpi %d: columns %v of %d", dpi, c, w)
+		}
 	}
 }
 

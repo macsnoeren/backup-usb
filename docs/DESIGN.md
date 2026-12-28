@@ -412,7 +412,7 @@ In het venster kun je door alle back-ups op de aangesloten schijf bladeren en lo
 
 Om te bladeren zonder een hele zip van gigabytes te ontsleutelen, schrijft de back-up per bronmap een kleine index: `<tag>.index.age`. Die bevat per bestand het pad, de grootte, de wijzigingsdatum, de SHA-256 en de positie in de zip. Ook de index is versleuteld met age, want bestandsnamen kunnen gevoelig zijn.
 
-- **Bladeren:** alleen de index wordt ontsleuteld; dat duurt een seconde, ook bij grote back-ups.
+- **Bladeren:** alleen de index wordt ontsleuteld; dat duurt een seconde, ook bij grote back-ups. Een map toont de grootte en het aantal bestanden van alles erin.
 - **Een bestand terugzetten:** de zip wordt als stroom ontsleuteld tot het gevraagde bestand en daar gestopt. Een bestand achteraan een grote zip kost dus even; de voortgangsbalk toont dat.
 - **Controle:** elk teruggezet bestand wordt vergeleken met de SHA-256 uit de index.
 - **Index kwijt of beschadigd:** dan valt het scherm terug op de zip zelf door alles te ontsleutelen, en meldt dat dit langer duurt.

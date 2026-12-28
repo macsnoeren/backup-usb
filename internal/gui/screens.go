@@ -150,8 +150,8 @@ func FakeAnswer(args []string) string {
 		report = map[string]any{}
 		if strings.HasPrefix(cmd, "list --week") {
 			report = app.ListResult{Disk: "BACKUP1", Period: "2026-W47", Tag: "Data", FromIndex: true, Entries: []app.ListEntry{
-				{Path: "Documents", Dir: true, Modified: screenTime.Add(-9 * 24 * time.Hour)},
-				{Path: "Pictures", Dir: true, Modified: screenTime.Add(-30 * 24 * time.Hour)},
+				{Path: "Documents", Dir: true, Size: 734_003_200, Files: 1284, Modified: screenTime.Add(-9 * 24 * time.Hour)},
+				{Path: "Pictures", Dir: true, Size: 9_878_424_780, Files: 3120, Modified: screenTime.Add(-30 * 24 * time.Hour)},
 				{Path: "budget-2026.xlsx", Size: 48_213, Modified: screenTime.Add(-8 * 24 * time.Hour)},
 				{Path: "letter-insurance.docx", Size: 21_904, Modified: screenTime.Add(-12 * 24 * time.Hour)},
 				{Path: "notes.txt", Size: 1_302, Modified: screenTime.Add(-7 * 24 * time.Hour)},

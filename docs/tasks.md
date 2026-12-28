@@ -198,7 +198,7 @@ Het uitgewerkte plan met testcriteria staat in `dev-update-plan.md` §3 en §4 (
 Gevraagd door de eigenaar na de eerste dag in gebruik (2026-12-28).
 
 - [x] **T18.1 Vloeiende voortgang** Hooguit één voortgangsmelding per procent of per seconde (back-up en kopie); het venster tekent alleen wat verandert, teksten op de kaart dubbel gebufferd; de voortgangsbalk werd tijdens een back-up nooit bijgewerkt. *Klaar als:* 100.000 bestanden geven hooguit 101 meldingen; voortgang raakt alleen regel en balk.
-- [ ] **T18.2 Grootte van mappen** `list` geeft een map de grootte en het aantal bestanden van alles erin; het venster en de CLI tonen dat in plaats van 0 B. *Klaar als:* tests voor geneste mappen, lege mappen en zoeken.
+- [x] **T18.2 Grootte van mappen** `list` geeft een map de grootte en het aantal bestanden van alles erin; het venster en de CLI tonen dat in plaats van 0 B. *Klaar als:* tests voor geneste mappen, lege mappen en zoeken.
 - [ ] **T18.3 Map of hele back-up herstellen** Keuze *aangevinkt*, *deze map* of *de hele back-up*; één knop voor een zelfgekozen plek (de knop voor het bureaublad vervalt); venster met voortgang en Annuleren; de uitslag noemt ook wat niet of onder een andere naam is teruggezet. *Klaar als:* tabeltests; annuleren laat geen `.part` achter.
 - [ ] **T18.4 Leesbaar pad** Padknoppen zo breed als hun tekst; past het niet, dan vallen de middelste mappen weg achter "…". *Klaar als:* tabeltest dat elke tekst past; de lijst toont de naam binnen de map.
 

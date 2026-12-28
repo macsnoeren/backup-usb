@@ -50,6 +50,9 @@ func TestList(t *testing.T) {
 	if !strings.Contains(out, "projects/2026/alpha/") || !strings.Contains(out, "projects/2026/beta/") || strings.Contains(out, "plan.txt") {
 		t.Fatalf("nested:\n%s", out)
 	}
+	if !strings.Contains(out, "4 B ") || !strings.Contains(out, "6 B ") {
+		t.Fatalf("folders show the size of what is in them:\n%s", out)
+	}
 	out, _ = w.mustRun(0, "list", "--tag", "Data", "--search", "PLAN", "--json", "--identity", bg)
 	var res app.ListResult
 	if err := json.Unmarshal([]byte(out), &res); err != nil {

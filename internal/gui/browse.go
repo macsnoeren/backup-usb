@@ -23,6 +23,7 @@ import (
 
 	"github.com/macsnoeren/backup-usb/internal/app"
 	"github.com/macsnoeren/backup-usb/internal/gui/theme"
+	"github.com/macsnoeren/backup-usb/internal/msg"
 )
 
 // Crumb is one step of the breadcrumb: the source tag, then each folder.
@@ -127,6 +128,29 @@ func FilterEntries(entries []app.ListEntry, text string) []app.ListEntry {
 		}
 	}
 	return out
+}
+
+// SizeText is the size column: a folder shows what is in it, and empty
+// ones say so, because "0 B" looks like a backup that failed.
+func SizeText(p msg.Printer, e app.ListEntry) string {
+	switch {
+	case e.Dir && e.Files == 0:
+		return p.T("gui.emptyFolder")
+	case e.Dir && e.Files == 1:
+		return p.T("gui.folderSizeOne", app.HumanBytes(e.Size))
+	case e.Dir:
+		return p.T("gui.folderSize", app.HumanBytes(e.Size), e.Files)
+	case e.Size == 0:
+		return p.T("gui.emptyFile")
+	}
+	return app.HumanBytes(e.Size)
+}
+
+// fileColumns are the widths of name, size and date in the files list,
+// with room left for the scroll bar.
+func fileColumns(w, dpi int) []int {
+	size, date := theme.Px(130, dpi), theme.Px(110, dpi)
+	return []int{w - size - date - theme.Px(22, dpi), size, date}
 }
 
 // RestoreRects places the controls of the Browse and restore page.

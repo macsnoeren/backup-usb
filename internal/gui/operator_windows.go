@@ -702,7 +702,7 @@ func (o *operator) restore(pg *settingsPage) {
 			if !e.Modified.IsZero() {
 				mod = e.Modified.Local().Format("2006-01-02 15:04")
 			}
-			files.AddItem(name, app.HumanBytes(e.Size), mod)
+			files.AddItem(name, SizeText(o.main.p, e), mod)
 		}
 	}
 	setCrumbs := func() {
@@ -802,6 +802,9 @@ func (o *operator) restore(pg *settingsPage) {
 	m.On().WmCreate(func(_ ui.WmCreate) int {
 		showDropDowns(source)
 		files.SetExtendedStyle(true, co.LVS_EX_CHECKBOXES)
+		for i, w := range fileColumns(r.Files.W, dpi) {
+			files.Col(i).SetWidth(w)
+		}
 		loadPeriods()
 		if items := periods.Items(); o.main.screenshots && len(items) > 0 {
 			items[0].Select(true)

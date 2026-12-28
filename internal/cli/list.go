@@ -97,7 +97,7 @@ func cmdList(c *ctx, args []string) error {
 	}
 	for _, e := range res.Entries {
 		if e.Dir {
-			fmt.Fprintf(w, "%-12s %-20s %s/\n", "-", "", e.Path)
+			fmt.Fprintf(w, "%-12s %-20s %s/\n", app.HumanBytes(e.Size), "", e.Path)
 			continue
 		}
 		fmt.Fprintf(w, "%-12s %-20s %s\n", app.HumanBytes(e.Size), e.Modified.Local().Format("2006-01-02 15:04"), e.Path)

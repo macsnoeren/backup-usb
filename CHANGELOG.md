@@ -18,6 +18,9 @@ without a section here and uses the section as the release notes.
   progress is reported at most once per percent or once a second, and only
   the parts that change are drawn again. The progress bar, which did not
   move during a backup, now does.
+- Browse and restore and `list` show the size (and the window the number of
+  files) of what is in a folder. Folders showed 0 B, as if nothing had been
+  backed up.
 
 ## 1.0.1
 
